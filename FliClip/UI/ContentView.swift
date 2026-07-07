@@ -60,7 +60,7 @@ struct ContentView: View {
     @State private var didRequestGameCenterAuthentication = false
     @State private var cardCount = 12
     @State private var humanPlayerCount = 2
-    @State private var includeCPU = false
+    @State private var includeCPU = true
     @State private var cpuStrength: CPUStrength = .normal
     @State private var clipDuration = 5.0
     @State private var activePlayback: PlaybackRequest?
@@ -90,28 +90,7 @@ struct ContentView: View {
         ZStack {
             switch screen {
             case .home:
-                HomeView(
-                    library: library,
-                    youtubeInput: $library.youtubeInput,
-                    selectedPhotoItems: $selectedPhotoItems,
-                    cardCount: $cardCount,
-                    humanPlayerCount: $humanPlayerCount,
-                    includeCPU: $includeCPU,
-                    cpuStrength: $cpuStrength,
-                    clipDuration: $clipDuration,
-                    purchaseManager: purchaseManager,
-                    gameCenter: gameCenter,
-                    questionHistory: questionHistory,
-                    isOnlineSessionActive: isOnlineSessionActive,
-                    onAddYouTube: addYouTubeSources,
-                    onStart: startGame,
-                    onInviteOnline: inviteOnlineFriends,
-                    onBeginOnlineSession: beginOnlineSession,
-                    onEndOnlineSession: endOnlineSession,
-                    onShowOnlinePass: { isShowingOnlinePass = true },
-                    onPlayHistory: playHistoryEntry
-                )
-                .focused($isYouTubeFieldFocused)
+                homeView(allowsInteraction: true)
             case .game:
                 GamePlayView(
                     engine: engine,
@@ -126,9 +105,12 @@ struct ContentView: View {
             }
 
             if showSplash {
-                SplashTransitionView {
+                SplashTransitionView(onComplete: {
                     showSplash = false
+                }) {
+                    homeView(allowsInteraction: false)
                 }
+                .ignoresSafeArea()
                 .transition(.opacity)
                 .zIndex(10)
             }
@@ -202,6 +184,32 @@ struct ContentView: View {
             }
             handleOnlineResyncRequest(request)
         }
+    }
+
+    private func homeView(allowsInteraction: Bool) -> some View {
+        HomeView(
+            library: library,
+            youtubeInput: $library.youtubeInput,
+            selectedPhotoItems: $selectedPhotoItems,
+            cardCount: $cardCount,
+            humanPlayerCount: $humanPlayerCount,
+            includeCPU: $includeCPU,
+            cpuStrength: $cpuStrength,
+            clipDuration: $clipDuration,
+            purchaseManager: purchaseManager,
+            gameCenter: gameCenter,
+            questionHistory: questionHistory,
+            isOnlineSessionActive: isOnlineSessionActive,
+            onAddYouTube: addYouTubeSources,
+            onStart: startGame,
+            onInviteOnline: inviteOnlineFriends,
+            onBeginOnlineSession: beginOnlineSession,
+            onEndOnlineSession: endOnlineSession,
+            onShowOnlinePass: { isShowingOnlinePass = true },
+            onPlayHistory: playHistoryEntry
+        )
+        .focused($isYouTubeFieldFocused)
+        .allowsHitTesting(allowsInteraction)
     }
 
     private func playCard(_ card: GameCard) {
@@ -804,40 +812,44 @@ enum FliClipTheme {
     static let boardDeepGreen = Color(red: 63 / 255, green: 143 / 255, blue: 107 / 255)
 }
 
-private struct SplashTransitionView: View {
+private struct SplashTransitionView<Back: View>: View {
     var onComplete: () -> Void
+    @ViewBuilder var back: () -> Back
 
-    @State private var flipped = false
+    @State private var flipAngle = 0.0
+    @State private var showingBack = false
     @State private var fading = false
 
     var body: some View {
         ZStack {
-            FliClipTheme.brandPink
-                .ignoresSafeArea()
+            SplashFront()
+                .opacity(showingBack ? 0 : 1)
+                .rotation3DEffect(.degrees(flipAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
 
-            ZStack {
-                SplashFront()
-                    .opacity(flipped ? 0 : 1)
-                    .rotation3DEffect(.degrees(flipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-
-                SplashBack()
-                    .opacity(flipped ? 1 : 0)
-                    .rotation3DEffect(.degrees(flipped ? 0 : -180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-            }
-            .padding(.horizontal, 28)
-            .rotation3DEffect(.degrees(flipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+            back()
+                .opacity(showingBack ? 1 : 0)
+                .rotation3DEffect(.degrees(flipAngle - 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
         }
+        .background(FliClipTheme.brandPink.ignoresSafeArea())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .clipped()
         .opacity(fading ? 0 : 1)
         .task {
             try? await Task.sleep(for: .milliseconds(650))
-            withAnimation(.easeInOut(duration: 0.78)) {
-                flipped = true
+            withAnimation(.easeIn(duration: 0.42)) {
+                flipAngle = 90
             }
-            try? await Task.sleep(for: .milliseconds(900))
-            withAnimation(.easeOut(duration: 0.25)) {
+            try? await Task.sleep(for: .milliseconds(420))
+            showingBack = true
+            withAnimation(.easeOut(duration: 0.42)) {
+                flipAngle = 180
+            }
+            try? await Task.sleep(for: .milliseconds(480))
+            withAnimation(.easeOut(duration: 0.16)) {
                 fading = true
             }
-            try? await Task.sleep(for: .milliseconds(260))
+            try? await Task.sleep(for: .milliseconds(170))
             onComplete()
         }
     }
@@ -845,50 +857,16 @@ private struct SplashTransitionView: View {
 
 private struct SplashFront: View {
     var body: some View {
-        RoundedRectangle(cornerRadius: 28)
-            .fill(FliClipTheme.brandPink)
-            .overlay {
-                Image("SplashLogo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 280)
-                    .shadow(color: FliClipTheme.ink.opacity(0.16), radius: 18, y: 10)
-            }
-            .frame(height: 420)
-    }
-}
+        ZStack {
+            FliClipTheme.brandPink
+                .ignoresSafeArea()
 
-private struct SplashBack: View {
-    var body: some View {
-        VStack(spacing: 18) {
-            Image("CardBack")
+            Image("SplashLogo")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 112, height: 156)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                .shadow(color: FliClipTheme.ink.opacity(0.14), radius: 12, y: 6)
-
-            VStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(FliClipTheme.cardSurface)
-                    .frame(height: 56)
-                HStack(spacing: 10) {
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(FliClipTheme.brandPink)
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(FliClipTheme.mintPop.opacity(0.72))
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(FliClipTheme.softLilac.opacity(0.72))
-                }
-                .frame(height: 46)
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(FliClipTheme.boardGreen.opacity(0.62))
-                    .frame(height: 88)
-            }
-            .padding(18)
-            .background(FliClipTheme.homeBackground, in: RoundedRectangle(cornerRadius: 24))
+                .frame(maxWidth: 280)
+                .shadow(color: FliClipTheme.ink.opacity(0.16), radius: 18, y: 10)
         }
-        .frame(height: 420)
     }
 }
 

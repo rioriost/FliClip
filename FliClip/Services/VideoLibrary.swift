@@ -14,10 +14,6 @@ final class VideoLibrary: ObservableObject {
 
     private let youTubeFetcher = YouTubeCatalogFetcher()
 
-    var canStartGame: Bool {
-        sources.count >= 2
-    }
-
     func addYouTubeEntries(targetPairCount: Int) async {
         let input = youtubeInput.trimmedForFliClip
         guard !input.isEmpty, !isImportingYouTube else {
@@ -90,10 +86,6 @@ final class VideoLibrary: ObservableObject {
         localImportStatus = AppText.t(ja: "\(requiredCount)本の動画を設定しました。", en: "Set \(requiredCount) videos.")
     }
 
-    func removeSources(at offsets: IndexSet) {
-        sources.remove(atOffsets: offsets)
-    }
-
     private func validateLocalSelectionCount(_ count: Int, requiredCount: Int) -> Bool {
         guard count == requiredCount else {
             localImportStatus = AppText.t(
@@ -144,19 +136,19 @@ struct YouTubeCatalogEntry: Hashable {
 }
 
 struct YouTubeCatalogFetcher {
+    private static let maxInputCharacters = 2_000
+    private static let maxInputLines = 48
+    private static let maxTitleCharacters = 160
+
     func shouldReplaceSources(for input: String) -> Bool {
-        input
-            .split(whereSeparator: \.isNewline)
-            .map { String($0).trimmedForFliClip }
-            .filter { !$0.isEmpty }
-            .contains { isListInput($0) }
+        guard let lines = try? sanitizedInputLines(from: input) else {
+            return false
+        }
+        return lines.contains { isListInput($0) }
     }
 
     func videoEntries(from input: String) async throws -> [YouTubeCatalogEntry] {
-        let lines = input
-            .split(whereSeparator: \.isNewline)
-            .map { String($0).trimmedForFliClip }
-            .filter { !$0.isEmpty }
+        let lines = try sanitizedInputLines(from: input)
 
         var entries: [YouTubeCatalogEntry] = []
         for line in lines {
@@ -182,11 +174,11 @@ struct YouTubeCatalogFetcher {
         return uniqueVideoEntries(entries)
     }
 
-    private func isListInput(_ rawValue: String) -> Bool {
+    func isListInput(_ rawValue: String) -> Bool {
         let value = rawValue.trimmedForFliClip
         guard let url = normalizedURL(from: value),
               let host = url.host(percentEncoded: false)?.lowercased(),
-              host.contains("youtube.com") else {
+              isAllowedYouTubeListHost(host) else {
             return false
         }
 
@@ -210,6 +202,10 @@ struct YouTubeCatalogFetcher {
     }
 
     private func fetchHTML(from url: URL) async throws -> String {
+        guard isAllowedYouTubeURL(url) else {
+            throw URLError(.unsupportedURL)
+        }
+
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.setValue("Mozilla/5.0 FliClip/0.1", forHTTPHeaderField: "User-Agent")
@@ -224,7 +220,7 @@ struct YouTubeCatalogFetcher {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private func extractDirectVideoID(from rawValue: String) -> String? {
+    func extractDirectVideoID(from rawValue: String) -> String? {
         let value = rawValue.trimmedForFliClip
         if isValidVideoID(value) {
             return value
@@ -239,7 +235,7 @@ struct YouTubeCatalogFetcher {
             return url.pathComponents.dropFirst().first(where: isValidVideoID)
         }
 
-        guard host.contains("youtube.com") else {
+        guard isAllowedYouTubeHost(host) else {
             return nil
         }
 
@@ -266,7 +262,7 @@ struct YouTubeCatalogFetcher {
 
     private func titleLookupURL(for rawValue: String, videoID: String) -> URL? {
         if let url = normalizedURL(from: rawValue),
-           url.host(percentEncoded: false)?.lowercased().contains("youtu") == true {
+           isAllowedYouTubeURL(url) {
             return url
         }
 
@@ -274,13 +270,79 @@ struct YouTubeCatalogFetcher {
     }
 
     private func normalizedURL(from value: String) -> URL? {
-        if let url = URL(string: value), url.scheme != nil {
-            return url
+        let trimmed = value.trimmedForFliClip
+        guard !trimmed.isEmpty,
+              !containsUnsafeControlCharacters(trimmed) else {
+            return nil
         }
-        return URL(string: "https://\(value)")
+
+        let candidate: URL?
+        if let url = URL(string: trimmed), url.scheme != nil {
+            candidate = url
+        } else {
+            candidate = URL(string: "https://\(trimmed)")
+        }
+
+        guard let candidate,
+              isAllowedYouTubeURL(candidate) else {
+            return nil
+        }
+        return candidate
     }
 
-    private func extractVideoIDs(fromHTML html: String, sourceURL: URL) -> [String] {
+    private func sanitizedInputLines(from input: String) throws -> [String] {
+        let trimmed = input.trimmedForFliClip
+        guard trimmed.count <= Self.maxInputCharacters else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+
+        let lines = trimmed
+            .split(whereSeparator: \.isNewline)
+            .map { String($0).trimmedForFliClip }
+            .filter { !$0.isEmpty }
+
+        guard lines.count <= Self.maxInputLines else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+
+        for line in lines {
+            guard !containsUnsafeControlCharacters(line),
+                  isValidVideoID(line) || normalizedURL(from: line) != nil else {
+                throw URLError(.unsupportedURL)
+            }
+        }
+
+        return lines
+    }
+
+    private func isAllowedYouTubeURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http",
+              let host = url.host(percentEncoded: false)?.lowercased() else {
+            return false
+        }
+        return isAllowedYouTubeHost(host)
+    }
+
+    private func isAllowedYouTubeHost(_ host: String) -> Bool {
+        host == "youtu.be"
+            || host == "youtube.com"
+            || host.hasSuffix(".youtube.com")
+            || host == "youtube-nocookie.com"
+            || host.hasSuffix(".youtube-nocookie.com")
+    }
+
+    private func isAllowedYouTubeListHost(_ host: String) -> Bool {
+        host == "youtube.com" || host.hasSuffix(".youtube.com")
+    }
+
+    private func containsUnsafeControlCharacters(_ value: String) -> Bool {
+        value.unicodeScalars.contains { scalar in
+            scalar.value < 0x20 || scalar.value == 0x7F
+        }
+    }
+
+    func extractVideoIDs(fromHTML html: String, sourceURL: URL) -> [String] {
         var ids: [String] = []
         let isShortsList = sourceURL.pathComponents.contains("shorts")
 
@@ -295,7 +357,7 @@ struct YouTubeCatalogFetcher {
         return uniqueVideoIDs(ids)
     }
 
-    private func extractVideoEntries(fromHTML html: String, sourceURL: URL) -> [YouTubeCatalogEntry] {
+    func extractVideoEntries(fromHTML html: String, sourceURL: URL) -> [YouTubeCatalogEntry] {
         let titleMap = extractTitleMap(fromHTML: html)
         return extractVideoIDs(fromHTML: html, sourceURL: sourceURL).compactMap { id in
             guard let title = titleMap[id] ?? extractTitle(for: id, fromHTML: html) else {
@@ -473,7 +535,7 @@ struct YouTubeCatalogFetcher {
             ?? firstCapturedString(in: html, pattern: idBeforeTitle)
     }
 
-    private func extractStandaloneTitle(fromHTML html: String) -> String? {
+    func extractStandaloneTitle(fromHTML html: String) -> String? {
         if let ogTitle = firstCapturedString(in: html, pattern: #"<meta\s+property="og:title"\s+content="([^"]+)""#) {
             return ogTitle
         }
@@ -552,8 +614,8 @@ struct YouTubeCatalogFetcher {
 
         let accessibilitySuffixPatterns = [
             #",\s*[^,]+回視聴\s*-\s*ショート動画を再生$"#,
-            #",\s*[^,]+\s+views\s*-\s*play Short$"#,
-            #",\s*[^,]+\s+views\s*-\s*play shorts?$"#
+            #",\s*[\d,.\sKMBT万億]+views\s*-\s*play Short$"#,
+            #",\s*[\d,.\sKMBT万億]+views\s*-\s*play shorts?$"#
         ]
         for pattern in accessibilitySuffixPatterns {
             cleaned = cleaned.replacingOccurrences(
@@ -561,6 +623,17 @@ struct YouTubeCatalogFetcher {
                 with: "",
                 options: [.regularExpression, .caseInsensitive]
             )
+        }
+
+        let safeScalars = cleaned.unicodeScalars.filter { scalar in
+            scalar.value >= 0x20 && scalar.value != 0x7F
+        }
+        cleaned = String(String.UnicodeScalarView(safeScalars))
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if cleaned.count > Self.maxTitleCharacters {
+            cleaned = String(cleaned.prefix(Self.maxTitleCharacters))
         }
 
         return cleaned.isEmpty ? nil : cleaned

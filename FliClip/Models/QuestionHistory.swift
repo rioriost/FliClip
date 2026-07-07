@@ -117,6 +117,9 @@ final class QuestionHistoryStore: ObservableObject {
     }
 
     func entries(page: Int, pageSize: Int) -> [QuestionHistoryEntry] {
+        guard pageSize > 0 else {
+            return []
+        }
         let allEntries = sessions.flatMap(\.entries)
         let start = max(0, page) * pageSize
         guard start < allEntries.count else {
@@ -127,6 +130,9 @@ final class QuestionHistoryStore: ObservableObject {
     }
 
     func pageCount(pageSize: Int) -> Int {
+        guard pageSize > 0 else {
+            return 1
+        }
         let count = sessions.flatMap(\.entries).count
         return max(1, Int(ceil(Double(count) / Double(pageSize))))
     }

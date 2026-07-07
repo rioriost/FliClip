@@ -23,6 +23,19 @@ YouTube動画については動画IDのみを保持し、再生時は公式 YouT
 再生用の動画ファイルURL抽出、yt-dlp等の外部ダウンロードツール、動画ファイルの保存、動画キャッシュは使用しません。
 YouTubeチャンネル、Shorts、プレイリスト等のリストURLを入力した場合も、取得するのはページ上の動画IDメタデータだけです。
 
+入力値と通信データの安全性
+--------------------------
+
+- YouTube入力は、動画IDまたは http/https のYouTube系ホストだけを受け付けます。
+- javascript:, file:, data: などのURL schemeやYouTube以外のホストは取得前に拒否します。
+- 入力文字数、行数、動画ID形式、取得タイトル長を制限しています。
+- Game Centerで受信するオンライン対戦データは、JSONとしてデコードできるだけでは採用しません。
+- 受信データはサイズ、matchID、送信者、ホスト権限、YouTube動画ID、カード重複、配置、スコア範囲を検証してから反映します。
+- 詳細は docs/SecurityReview.md を参照してください。
+- プライバシーポリシーは docs/PrivacyPolicy.en.md と docs/PrivacyPolicy.ja.md にあります。
+- App Store Connect提出用のメモは docs/AppStoreConnectSubmission.md にあります。
+- Privacy Manifest は FliClip/Resources/PrivacyInfo.xcprivacy にあります。
+
 YouTube Shortsの扱い
 -------------------
 
@@ -70,6 +83,14 @@ Shorts URLは動画ID抽出の入力形式として対応している」と説�
 2. リポジトリ直下で `xcodegen generate` を実行します。
 3. `FliClip.xcodeproj` を Xcode で開きます。
 4. Team / Signing を設定して iOS シミュレータまたは実機でビルドします。
+
+リリースゲート
+--------------
+
+- Xcode scheme の Archive pre-action に `Scripts/release-gate-tests.sh` を設定しています。
+- TestFlight/App Store用にArchiveすると、先に `xcodebuild test` が実行されます。
+- 単体テストが失敗した場合、Archiveは失敗します。
+- ローカル検証で意図的にスキップする場合のみ、`FLICLIP_SKIP_RELEASE_GATE_TESTS=1` を指定できます。
 
 実装済み機能
 ------------

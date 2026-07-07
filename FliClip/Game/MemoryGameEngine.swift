@@ -108,8 +108,9 @@ final class MemoryGameEngine: ObservableObject {
     }
 
     func containsCards(ids: [GameCard.ID]) -> Bool {
-        ids.allSatisfy { id in
-            cards.contains { $0.id == id }
+        let cardIDs = Set(cards.map(\.id))
+        return ids.allSatisfy { id in
+            cardIDs.contains(id)
         }
     }
 

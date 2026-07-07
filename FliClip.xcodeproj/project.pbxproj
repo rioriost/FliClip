@@ -7,34 +7,58 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		04126303CBC2EA05430FBE55 /* OnlineMatchSecurityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 617DCDB28108C10E6B59A58B /* OnlineMatchSecurityTests.swift */; };
 		14A8D1FB45EBC186552E9230 /* VideoSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6538777E2AEA7E1F13068CF /* VideoSource.swift */; };
+		19BC236E92BEA39A072927E2 /* VideoSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7451FCC3AFC2915D510A76 /* VideoSourceTests.swift */; };
 		1AD0550904202A171CCD15E2 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 81ED7EFBD5D25D99E6B14256 /* InfoPlist.strings */; };
 		3D6A62ADED76A311D4202D9D /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5556DEAB29F6D0E0504689 /* ContentView.swift */; };
+		52395EC74036511556BA5748 /* OnlineMatchCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = C251E1E2FE5FB8B0D7738098 /* OnlineMatchCoding.swift */; };
 		57C173F27D853BCC4313C250 /* MemoryGameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A797723CF62EAD73AEFC9A57 /* MemoryGameEngine.swift */; };
 		5D0DB73E4272B3DA4F9B728C /* FliClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7DB955997713675BE2CE69 /* FliClipApp.swift */; };
 		65B15CC76167AC63FF951DBB /* PlayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8056AA57823608FA8391AACD /* PlayerViews.swift */; };
 		6E3781DAC13F1CC35DF99B4F /* AppText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C986A488D984EB1B7B475AA7 /* AppText.swift */; };
 		6FF36DAB300E9757AF32653C /* QuestionHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A44DFD637B88F6F4D3CE3D /* QuestionHistory.swift */; };
 		74C34549D626DCF37871CE03 /* FliClip.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 6D8A8AD8BFFA3A1FB15E065C /* FliClip.storekit */; };
+		81477725EFB045E2FA6E358C /* YouTubeCatalogFetcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE6B77021F7B5F594C65967 /* YouTubeCatalogFetcherTests.swift */; };
+		88575948B42F6580155D0F88 /* QuestionHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DC490AD68464E5ABEB9128 /* QuestionHistoryTests.swift */; };
 		8D26D551087490BA0C5D8E27 /* FliClipChimePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76B59412419ACD0ED673144 /* FliClipChimePlayer.swift */; };
+		992FA99D857AEC914FA5A0B7 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AE3CAC76831179ED13FD5DB6 /* PrivacyInfo.xcprivacy */; };
+		A627095ACD597001C1F4CB1D /* OnlineMatchModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F32B6EB6AC21A2C235752B /* OnlineMatchModelsTests.swift */; };
 		AA59A326117B5DC36DC3BD2C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2CA01DCD15C5FF7C05C3592 /* Assets.xcassets */; };
 		B4BE41EC88C02F59A82DBEC5 /* GameBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48CB8B3DDB77F64A2F62FCDC /* GameBoardView.swift */; };
 		BCB6ABA588E3DB8B8BD06B71 /* OnlineMatchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC65A2CCA82CF64CCDD7F5DF /* OnlineMatchModels.swift */; };
 		CE2F33D8693E0EFF22D3E260 /* GameCenterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77D2391375C1AECEE68D9B20 /* GameCenterService.swift */; };
 		D39159005153AD5F30B79056 /* OnlinePassViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A134143AF367B5F2216ACDEA /* OnlinePassViews.swift */; };
 		D68B3ADBECD2E60BFE0C7EA9 /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5AF250A4BC2AA6B22D995AA /* PurchaseManager.swift */; };
+		DDBFF1F11264CFAF153097C6 /* VideoLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2EF99C147D7F4BA99C164A /* VideoLibraryTests.swift */; };
 		EFF39B1FA562DC0BD2BFC10B /* VideoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F79030C549F1BDF288CC8D2B /* VideoLibrary.swift */; };
+		FB5A34FCA647D176C3EABDD0 /* MemoryGameEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3051AA6C2204EB1BC521F4C /* MemoryGameEngineTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B8328B2040BC87DA08238E1A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BAFE01FCB06600A03FD394FD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 338EC820CCB85B7FD1252991;
+			remoteInfo = FliClip;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		269558B715E0409AFE548E4C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2FD46BC6A698BE1B405AC994 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		3BC08177A79ABCB02FF0565C /* FliClipTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FliClipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3C7DB955997713675BE2CE69 /* FliClipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FliClipApp.swift; sourceTree = "<group>"; };
 		48CB8B3DDB77F64A2F62FCDC /* GameBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameBoardView.swift; sourceTree = "<group>"; };
+		617DCDB28108C10E6B59A58B /* OnlineMatchSecurityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchSecurityTests.swift; sourceTree = "<group>"; };
 		6D8A8AD8BFFA3A1FB15E065C /* FliClip.storekit */ = {isa = PBXFileReference; path = FliClip.storekit; sourceTree = "<group>"; };
+		70F32B6EB6AC21A2C235752B /* OnlineMatchModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchModelsTests.swift; sourceTree = "<group>"; };
 		7577FF275E5C57B300CA510D /* FliClip.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FliClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		77D2391375C1AECEE68D9B20 /* GameCenterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterService.swift; sourceTree = "<group>"; };
+		7E2EF99C147D7F4BA99C164A /* VideoLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLibraryTests.swift; sourceTree = "<group>"; };
 		8056AA57823608FA8391AACD /* PlayerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerViews.swift; sourceTree = "<group>"; };
+		90DC490AD68464E5ABEB9128 /* QuestionHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionHistoryTests.swift; sourceTree = "<group>"; };
 		9643DD50587A9B5D3A597DAB /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A134143AF367B5F2216ACDEA /* OnlinePassViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlinePassViews.swift; sourceTree = "<group>"; };
 		A2CA01DCD15C5FF7C05C3592 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -42,8 +66,13 @@
 		A76B59412419ACD0ED673144 /* FliClipChimePlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FliClipChimePlayer.swift; sourceTree = "<group>"; };
 		A797723CF62EAD73AEFC9A57 /* MemoryGameEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryGameEngine.swift; sourceTree = "<group>"; };
 		AC65A2CCA82CF64CCDD7F5DF /* OnlineMatchModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchModels.swift; sourceTree = "<group>"; };
+		AC7451FCC3AFC2915D510A76 /* VideoSourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSourceTests.swift; sourceTree = "<group>"; };
+		AE3CAC76831179ED13FD5DB6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C04DE6A5E6246A989567A0E5 /* FliClip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FliClip.entitlements; sourceTree = "<group>"; };
+		C251E1E2FE5FB8B0D7738098 /* OnlineMatchCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchCoding.swift; sourceTree = "<group>"; };
 		C986A488D984EB1B7B475AA7 /* AppText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppText.swift; sourceTree = "<group>"; };
+		CCE6B77021F7B5F594C65967 /* YouTubeCatalogFetcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeCatalogFetcherTests.swift; sourceTree = "<group>"; };
+		D3051AA6C2204EB1BC521F4C /* MemoryGameEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryGameEngineTests.swift; sourceTree = "<group>"; };
 		E6538777E2AEA7E1F13068CF /* VideoSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSource.swift; sourceTree = "<group>"; };
 		F3A44DFD637B88F6F4D3CE3D /* QuestionHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionHistory.swift; sourceTree = "<group>"; };
 		F79030C549F1BDF288CC8D2B /* VideoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLibrary.swift; sourceTree = "<group>"; };
@@ -55,6 +84,7 @@
 			isa = PBXGroup;
 			children = (
 				F936CE5263FD7A51F576D24A /* FliClip */,
+				DE79A9B6EF7C56026F6DEC99 /* FliClipTests */,
 				704957874D2ACED1C065F5E0 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -72,6 +102,7 @@
 			children = (
 				A2CA01DCD15C5FF7C05C3592 /* Assets.xcassets */,
 				269558B715E0409AFE548E4C /* Info.plist */,
+				AE3CAC76831179ED13FD5DB6 /* PrivacyInfo.xcprivacy */,
 				81ED7EFBD5D25D99E6B14256 /* InfoPlist.strings */,
 			);
 			path = Resources;
@@ -92,6 +123,7 @@
 			isa = PBXGroup;
 			children = (
 				7577FF275E5C57B300CA510D /* FliClip.app */,
+				3BC08177A79ABCB02FF0565C /* FliClipTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -124,9 +156,24 @@
 			path = Services;
 			sourceTree = "<group>";
 		};
+		DE79A9B6EF7C56026F6DEC99 /* FliClipTests */ = {
+			isa = PBXGroup;
+			children = (
+				D3051AA6C2204EB1BC521F4C /* MemoryGameEngineTests.swift */,
+				70F32B6EB6AC21A2C235752B /* OnlineMatchModelsTests.swift */,
+				617DCDB28108C10E6B59A58B /* OnlineMatchSecurityTests.swift */,
+				90DC490AD68464E5ABEB9128 /* QuestionHistoryTests.swift */,
+				7E2EF99C147D7F4BA99C164A /* VideoLibraryTests.swift */,
+				AC7451FCC3AFC2915D510A76 /* VideoSourceTests.swift */,
+				CCE6B77021F7B5F594C65967 /* YouTubeCatalogFetcherTests.swift */,
+			);
+			path = FliClipTests;
+			sourceTree = "<group>";
+		};
 		E01B357A89B8691FD9E22A22 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				C251E1E2FE5FB8B0D7738098 /* OnlineMatchCoding.swift */,
 				AC65A2CCA82CF64CCDD7F5DF /* OnlineMatchModels.swift */,
 				F3A44DFD637B88F6F4D3CE3D /* QuestionHistory.swift */,
 				E6538777E2AEA7E1F13068CF /* VideoSource.swift */,
@@ -170,6 +217,24 @@
 			productReference = 7577FF275E5C57B300CA510D /* FliClip.app */;
 			productType = "com.apple.product-type.application";
 		};
+		3B994D8FCDCD347E608A702D /* FliClipTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6AE21418145A8A7E7A31ADEC /* Build configuration list for PBXNativeTarget "FliClipTests" */;
+			buildPhases = (
+				2B8495586E930868ACF7EC36 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6A3E07A4D47D04326AD3B0C2 /* PBXTargetDependency */,
+			);
+			name = FliClipTests;
+			packageProductDependencies = (
+			);
+			productName = FliClipTests;
+			productReference = 3BC08177A79ABCB02FF0565C /* FliClipTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -200,6 +265,7 @@
 			projectRoot = "";
 			targets = (
 				338EC820CCB85B7FD1252991 /* FliClip */,
+				3B994D8FCDCD347E608A702D /* FliClipTests */,
 			);
 		};
 /* End PBXProject section */
@@ -212,12 +278,27 @@
 				AA59A326117B5DC36DC3BD2C /* Assets.xcassets in Resources */,
 				74C34549D626DCF37871CE03 /* FliClip.storekit in Resources */,
 				1AD0550904202A171CCD15E2 /* InfoPlist.strings in Resources */,
+				992FA99D857AEC914FA5A0B7 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2B8495586E930868ACF7EC36 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB5A34FCA647D176C3EABDD0 /* MemoryGameEngineTests.swift in Sources */,
+				A627095ACD597001C1F4CB1D /* OnlineMatchModelsTests.swift in Sources */,
+				04126303CBC2EA05430FBE55 /* OnlineMatchSecurityTests.swift in Sources */,
+				88575948B42F6580155D0F88 /* QuestionHistoryTests.swift in Sources */,
+				DDBFF1F11264CFAF153097C6 /* VideoLibraryTests.swift in Sources */,
+				19BC236E92BEA39A072927E2 /* VideoSourceTests.swift in Sources */,
+				81477725EFB045E2FA6E358C /* YouTubeCatalogFetcherTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		3E788B77983855B11BFBB8A3 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -229,6 +310,7 @@
 				B4BE41EC88C02F59A82DBEC5 /* GameBoardView.swift in Sources */,
 				CE2F33D8693E0EFF22D3E260 /* GameCenterService.swift in Sources */,
 				57C173F27D853BCC4313C250 /* MemoryGameEngine.swift in Sources */,
+				52395EC74036511556BA5748 /* OnlineMatchCoding.swift in Sources */,
 				BCB6ABA588E3DB8B8BD06B71 /* OnlineMatchModels.swift in Sources */,
 				D39159005153AD5F30B79056 /* OnlinePassViews.swift in Sources */,
 				65B15CC76167AC63FF951DBB /* PlayerViews.swift in Sources */,
@@ -240,6 +322,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		6A3E07A4D47D04326AD3B0C2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 338EC820CCB85B7FD1252991 /* FliClip */;
+			targetProxy = B8328B2040BC87DA08238E1A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		81ED7EFBD5D25D99E6B14256 /* InfoPlist.strings */ = {
@@ -288,7 +378,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -301,7 +391,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -334,6 +424,40 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		7358900161B4243F109F5279 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = st.rio.fliclip.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FliClip.app/FliClip";
+			};
+			name = Release;
+		};
+		AB22D311E786809EF744567F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = st.rio.fliclip.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/FliClip.app/FliClip";
+			};
+			name = Debug;
 		};
 		D6AF5A8EFE7544C19BDD3142 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -369,7 +493,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -388,7 +512,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -440,6 +564,15 @@
 			buildConfigurations = (
 				EEEA7E132FBF5BCE5A1DDF64 /* Debug */,
 				2A0BAB82C4C77E4EE21E6F1C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6AE21418145A8A7E7A31ADEC /* Build configuration list for PBXNativeTarget "FliClipTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB22D311E786809EF744567F /* Debug */,
+				7358900161B4243F109F5279 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

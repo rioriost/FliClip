@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: "1"
-    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.0"
 targets:
   FliClip:
     type: application
@@ -20,9 +20,12 @@ targets:
       path: FliClip/Resources/Info.plist
       properties:
         CFBundleDisplayName: FliClip
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryUsageDescription: FliClip uses read access to the photo library so you can choose local videos for the game.
+        UIRequiresFullScreen: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -31,6 +34,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
     entitlements:
       path: FliClip/FliClip.entitlements
+      properties:
+        com.apple.developer.game-center: true
     attributes:
       SystemCapabilities:
         com.apple.GameCenter:
@@ -48,6 +53,36 @@ targets:
         DEVELOPMENT_ASSET_PATHS: ""
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         INFOPLIST_KEY_CFBundleDisplayName: FliClip
-    scheme:
-      testTargets: []
+  FliClipTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FliClipTests
+    dependencies:
+      - target: FliClip
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: st.rio.fliclip.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  FliClip:
+    build:
+      targets:
+        FliClip: all
+        FliClipTests: [test]
+    run:
+      executable: FliClip
       storeKitConfiguration: FliClip/StoreKit/FliClip.storekit
+    test:
+      gatherCoverageData: true
+      coverageTargets:
+        - FliClip
+      targets:
+        - FliClipTests
+      macroExpansion: FliClip
+    archive:
+      preActions:
+        - name: Release Gate Unit Tests
+          settingsTarget: FliClip
+          script: |
+            "${PROJECT_DIR}/Scripts/release-gate-tests.sh"

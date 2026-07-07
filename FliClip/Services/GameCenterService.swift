@@ -133,6 +133,15 @@ final class GameCenterService: NSObject, ObservableObject {
             return
         }
 
+        guard OnlineMatchMessage.setup(setup).isValid(
+            activeMatchID: activeMatchID,
+            senderGamePlayerID: setup.hostGamePlayerID,
+            knownHostGamePlayerID: setup.hostGamePlayerID
+        ) else {
+            statusMessage = AppText.t(ja: "オンライン対戦のゲーム設定が不正です。", en: "The online match setup is invalid.")
+            return
+        }
+
         do {
             let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.setup(setup))
             try activeMatch.sendData(toAllPlayers: data, with: .reliable)
@@ -329,9 +338,14 @@ final class GameCenterService: NSObject, ObservableObject {
         expectedPlayerCount = match.expectedPlayerCount
     }
 
-    private func handle(messageData data: Data) {
+    private func handle(messageData data: Data, fromRemotePlayer player: GKPlayer) {
         do {
-            let message = try JSONDecoder.fliClipOnline.decode(OnlineMatchMessage.self, from: data)
+            let message = try OnlineMatchSecurity.decodeMessage(
+                from: data,
+                activeMatchID: activeMatchID,
+                senderGamePlayerID: player.gamePlayerID,
+                knownHostGamePlayerID: activeHostGamePlayerID
+            )
             switch message {
             case let .setup(setup):
                 activeHostGamePlayerID = setup.hostGamePlayerID
@@ -358,6 +372,10 @@ final class GameCenterService: NSObject, ObservableObject {
             case let .resyncRequested(request):
                 receivedResyncRequest = request
             }
+        } catch OnlineMatchValidationError.payloadTooLarge {
+            statusMessage = AppText.t(ja: "オンライン対戦データが大きすぎるため破棄しました。", en: "Discarded oversized online match data.")
+        } catch OnlineMatchValidationError.invalidMessage {
+            statusMessage = AppText.t(ja: "不正なオンライン対戦データを破棄しました。", en: "Discarded invalid online match data.")
         } catch {
             statusMessage = AppText.t(ja: "オンライン対戦データを読み込めませんでした。", en: "Could not read online match data.")
         }
@@ -393,7 +411,7 @@ extension GameCenterService: @preconcurrency GKMatchmakerViewControllerDelegate 
 
 extension GameCenterService: @preconcurrency GKMatchDelegate {
     func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
-        handle(messageData: data)
+        handle(messageData: data, fromRemotePlayer: player)
     }
 
     func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
@@ -458,22 +476,6 @@ private struct OnlineHostSource {
     let sourceID: String
     let youtubeID: String
     let title: String
-}
-
-private extension JSONEncoder {
-    static var fliClipOnline: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
-    }
-}
-
-private extension JSONDecoder {
-    static var fliClipOnline: JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
 }
 
 private extension UIApplication {
