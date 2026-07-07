@@ -1,0 +1,44 @@
+{
+  "identifier" : "F0A0B720-7C1F-4D11-9E35-1C4078B5B2E1",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "480",
+      "familyShareable" : false,
+      "internalID" : "3C49D6F3-7F24-4F7D-9636-0A16335B97DB",
+      "localizations" : [
+        {
+          "description" : "ホストが友だちを招待して、同じ動画リストとカード配置でオンライン対戦できる買い切りパスです。招待された友だちは購入不要です。",
+          "displayName" : "みんなで対戦パス",
+          "locale" : "ja_JP"
+        },
+        {
+          "description" : "A one-time pass that lets the host invite friends and play an online match with the same video list and card layout. Invited friends do not need to purchase it.",
+          "displayName" : "Everyone Battle Pass",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "st.rio.fliclip.everyoneBattlePass",
+      "referenceName" : "Everyone Battle Pass",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "FliClip",
+    "_failTransactionsEnabled" : false,
+    "_lastSynchronizedDate" : 771120000,
+    "_storefront" : "JPN",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

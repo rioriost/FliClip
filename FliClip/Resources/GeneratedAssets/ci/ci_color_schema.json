@@ -1,0 +1,12 @@
+{
+  "brandPink": { "hex": "#FF5A8A", "rgb": [255, 90, 138] },
+  "mintPop": { "hex": "#45D6C8", "rgb": [69, 214, 200] },
+  "lemonSpark": { "hex": "#FFD166", "rgb": [255, 209, 102] },
+  "softLilac": { "hex": "#A78BFA", "rgb": [167, 139, 250] },
+  "ink": { "hex": "#2B2D42", "rgb": [43, 45, 66] },
+  "splashBackground": { "hex": "#FF5A8A", "rgb": [255, 90, 138] },
+  "homeBackground": { "hex": "#FFF1F6", "rgb": [255, 241, 246] },
+  "cardSurface": { "hex": "#FFFFFF", "rgb": [255, 255, 255] },
+  "boardGreen": { "hex": "#BDE8CF", "rgb": [189, 232, 207] },
+  "boardDeepGreen": { "hex": "#3F8F6B", "rgb": [63, 143, 107] }
+}

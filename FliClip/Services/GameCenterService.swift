@@ -1,0 +1,505 @@
+import Foundation
+import GameKit
+import UIKit
+
+@MainActor
+final class GameCenterService: NSObject, ObservableObject {
+    @Published private(set) var isAuthenticated = false
+    @Published private(set) var activeMatch: GKMatch?
+    @Published private(set) var isHost = false
+    @Published private(set) var sessionPlayerCount = 0
+    @Published private(set) var expectedPlayerCount = 0
+    @Published private(set) var receivedSetup: OnlineMatchSetupPayload?
+    @Published private(set) var receivedCardSelection: OnlineCardSelection?
+    @Published private(set) var receivedTurnResolution: OnlineTurnResolution?
+    @Published private(set) var receivedMatchEnd: OnlineMatchEnd?
+    @Published private(set) var receivedPlayerDisconnection: OnlinePlayerDisconnection?
+    @Published private(set) var receivedMatchSnapshot: OnlineMatchSnapshot?
+    @Published private(set) var receivedResyncRequest: OnlineResyncRequest?
+    @Published var statusMessage: String?
+
+    private var pendingHostInvite = false
+    private var activeHostGamePlayerID: String?
+
+    var localGamePlayerID: String? {
+        guard GKLocalPlayer.local.isAuthenticated else {
+            return nil
+        }
+        return GKLocalPlayer.local.gamePlayerID
+    }
+
+    var activeMatchID: String? {
+        activeMatch?.description
+    }
+
+    func authenticate() {
+        GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, error in
+            Task { @MainActor in
+                guard let self else {
+                    return
+                }
+
+                if let viewController {
+                    self.present(viewController)
+                    return
+                }
+
+                if error != nil {
+                    self.isAuthenticated = false
+                    self.statusMessage = AppText.t(ja: "Game Centerにサインインしていません。友だち対戦を作成するときに再確認します。", en: "You are not signed in to Game Center. FliClip will check again when creating a friend match.")
+                    return
+                }
+
+                self.isAuthenticated = GKLocalPlayer.local.isAuthenticated
+                if self.isAuthenticated {
+                    GKLocalPlayer.local.register(self)
+                    self.statusMessage = AppText.t(ja: "Game Centerにサインインしました。", en: "Signed in to Game Center.")
+                }
+            }
+        }
+    }
+
+    var canStartSession: Bool {
+        isHost && activeMatch != nil && expectedPlayerCount == 0 && sessionPlayerCount >= 2
+    }
+
+    func inviteFriends() {
+        guard GKLocalPlayer.local.isAuthenticated else {
+            statusMessage = AppText.t(ja: "Game Centerにサインインしてください。", en: "Please sign in to Game Center.")
+            authenticate()
+            return
+        }
+
+        guard activeMatch == nil else {
+            statusMessage = AppText.t(ja: "すでに友だち対戦セッションに接続しています。", en: "Already connected to a friend match session.")
+            return
+        }
+
+        pendingHostInvite = true
+
+        let request = GKMatchRequest()
+        request.minPlayers = 2
+        request.maxPlayers = 4
+        request.inviteMessage = AppText.t(ja: "FliClipで推し動画神経衰弱を遊ぼう", en: "Play FliClip video memory with me")
+
+        guard let viewController = GKMatchmakerViewController(matchRequest: request) else {
+            statusMessage = AppText.t(ja: "Game Centerの招待画面を開けませんでした。", en: "Could not open the Game Center invite screen.")
+            return
+        }
+        viewController.matchmakerDelegate = self
+        present(viewController)
+    }
+
+    func beginSession() -> [OnlinePlayer]? {
+        guard let activeMatch, isHost else {
+            statusMessage = AppText.t(ja: "友だち対戦セッションがありません。", en: "No friend match session is connected.")
+            return nil
+        }
+
+        refreshSessionCounts(for: activeMatch)
+        guard canStartSession else {
+            statusMessage = AppText.t(ja: "友だちの参加を待っています...", en: "Waiting for friends to join...")
+            return nil
+        }
+
+        activeHostGamePlayerID = GKLocalPlayer.local.gamePlayerID
+        let players = sessionPlayers(for: activeMatch)
+        statusMessage = AppText.t(ja: "対戦セッションを開始しました。ホストがゲーム設定を行ってください。", en: "Started the battle session. The host can now configure the game.")
+        return players
+    }
+
+    func sendGameSetup(sources: [VideoSource], cardCount: Int, clipDuration: Double) {
+        guard let activeMatch, isHost else {
+            statusMessage = AppText.t(ja: "ホストだけがゲームを開始できます。", en: "Only the host can start the game.")
+            return
+        }
+
+        let youtubeSources = sources.compactMap { source -> OnlineHostSource? in
+            guard case let .youtube(id, title) = source else {
+                return nil
+            }
+            return OnlineHostSource(sourceID: source.id, youtubeID: id, title: title)
+        }
+
+        guard youtubeSources.count >= 2 else {
+            statusMessage = AppText.t(ja: "オンライン対戦はYouTubeソースが2件以上必要です。", en: "Online matches require at least two YouTube sources.")
+            return
+        }
+
+        guard let setup = makeSetupPayload(
+            match: activeMatch,
+            configuration: HostConfiguration(sources: youtubeSources, cardCount: cardCount, clipDuration: clipDuration)
+        ) else {
+            return
+        }
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.setup(setup))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+            activeHostGamePlayerID = setup.hostGamePlayerID
+            receivedSetup = setup
+            statusMessage = AppText.t(ja: "ゲーム設定を送信しました。", en: "Sent the game setup.")
+        } catch {
+            statusMessage = AppText.t(ja: "ゲーム設定を送信できませんでした。", en: "Could not send the game setup.")
+        }
+    }
+
+    func setStatus(_ message: String) {
+        statusMessage = message
+    }
+
+    func disconnectActiveMatch() {
+        activeMatch?.disconnect()
+        activeMatch = nil
+        receivedSetup = nil
+        receivedCardSelection = nil
+        receivedTurnResolution = nil
+        receivedMatchEnd = nil
+        receivedPlayerDisconnection = nil
+        receivedMatchSnapshot = nil
+        receivedResyncRequest = nil
+        pendingHostInvite = false
+        isHost = false
+        sessionPlayerCount = 0
+        expectedPlayerCount = 0
+        activeHostGamePlayerID = nil
+        statusMessage = AppText.t(ja: "オンライン対戦を終了しました。", en: "Online match ended.")
+    }
+
+    func sendCardSelection(cardID: String, matchID: String) {
+        guard let activeMatch,
+              let localGamePlayerID else {
+            statusMessage = AppText.t(ja: "オンライン対戦の接続がありません。", en: "No online match connection.")
+            return
+        }
+
+        let selection = OnlineCardSelection(
+            id: UUID().uuidString,
+            matchID: matchID,
+            cardID: cardID,
+            playerGamePlayerID: localGamePlayerID,
+            selectedAt: Date()
+        )
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.cardSelected(selection))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+        } catch {
+            statusMessage = AppText.t(ja: "カード選択を送信できませんでした。", en: "Could not send the card selection.")
+        }
+    }
+
+    func sendTurnResolution(_ resolution: OnlineTurnResolution) {
+        guard let activeMatch else {
+            statusMessage = AppText.t(ja: "オンライン対戦の接続がありません。", en: "No online match connection.")
+            return
+        }
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.turnResolved(resolution))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+        } catch {
+            statusMessage = AppText.t(ja: "ターン結果を送信できませんでした。", en: "Could not send the turn result.")
+        }
+    }
+
+    func sendMatchEnd(matchID: String, hostGamePlayerID: String, reason: OnlineMatchEnd.Reason) {
+        guard let activeMatch else {
+            return
+        }
+
+        let matchEnd = OnlineMatchEnd(
+            id: UUID().uuidString,
+            matchID: matchID,
+            hostGamePlayerID: hostGamePlayerID,
+            reason: reason,
+            endedAt: Date()
+        )
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.matchEnded(matchEnd))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+        } catch {
+            statusMessage = AppText.t(ja: "オンライン対戦の終了通知を送信できませんでした。", en: "Could not send the online match end notice.")
+        }
+    }
+
+    func sendPlayerDisconnection(_ disconnection: OnlinePlayerDisconnection) {
+        guard let activeMatch else {
+            return
+        }
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.playerDisconnected(disconnection))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+        } catch {
+            statusMessage = AppText.t(ja: "退出情報を送信できませんでした。", en: "Could not send player leave info.")
+        }
+    }
+
+    func sendMatchSnapshot(_ snapshot: OnlineMatchSnapshot) {
+        guard let activeMatch else {
+            return
+        }
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.stateSnapshot(snapshot))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+        } catch {
+            statusMessage = AppText.t(ja: "オンライン対戦の状態同期を送信できませんでした。", en: "Could not send the online match state sync.")
+        }
+    }
+
+    func requestMatchResync(matchID: String, reason: String) {
+        guard let activeMatch,
+              let localGamePlayerID else {
+            statusMessage = AppText.t(ja: "オンライン対戦の接続がありません。", en: "No online match connection.")
+            return
+        }
+
+        let request = OnlineResyncRequest(
+            id: UUID().uuidString,
+            matchID: matchID,
+            requesterGamePlayerID: localGamePlayerID,
+            reason: reason,
+            sentAt: Date()
+        )
+
+        do {
+            let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.resyncRequested(request))
+            try activeMatch.sendData(toAllPlayers: data, with: .reliable)
+            statusMessage = AppText.t(ja: "ホストへ状態同期を要求しました。", en: "Requested a state sync from the host.")
+        } catch {
+            statusMessage = AppText.t(ja: "状態同期の要求を送信できませんでした。", en: "Could not request a state sync.")
+        }
+    }
+
+    private func configure(match: GKMatch, asHost: Bool) {
+        activeMatch = match
+        match.delegate = self
+        isHost = asHost
+        pendingHostInvite = false
+        refreshSessionCounts(for: match)
+        statusMessage = asHost
+            ? AppText.t(ja: "友だちの参加を待っています。揃ったら対戦開始してください。", en: "Waiting for friends to join. Start the session when everyone is ready.")
+            : AppText.t(ja: "招待された対戦セッションに参加しました。ホストの開始を待っています。", en: "Joined the invited battle session. Waiting for the host to start.")
+    }
+
+    private func makeSetupPayload(match: GKMatch, configuration: HostConfiguration) -> OnlineMatchSetupPayload? {
+        let pairCount = min(configuration.sources.count, max(2, configuration.cardCount / 2))
+        let selectedSources = Array(configuration.sources.shuffled().prefix(pairCount))
+        let sourcePayloads = selectedSources.map { source in
+            OnlineVideoSource(sourceID: source.sourceID, youtubeID: source.youtubeID, title: source.title)
+        }
+
+        let shuffledCards = selectedSources.flatMap { source in
+            [
+                OnlineCard(cardID: UUID().uuidString, sourceID: source.sourceID, pairKey: source.sourceID, position: 0),
+                OnlineCard(cardID: UUID().uuidString, sourceID: source.sourceID, pairKey: source.sourceID, position: 0)
+            ]
+        }.shuffled()
+
+        let cards = shuffledCards.enumerated().map { index, card in
+            OnlineCard(cardID: card.cardID, sourceID: card.sourceID, pairKey: card.pairKey, position: index)
+        }
+
+        let players = sessionPlayers(for: match)
+
+        return OnlineMatchSetupPayload(
+            schemaVersion: 1,
+            matchID: match.description,
+            hostGamePlayerID: GKLocalPlayer.local.gamePlayerID,
+            players: players,
+            sources: sourcePayloads,
+            cards: cards,
+            startingPlayerIndex: 0,
+            clipDuration: configuration.clipDuration,
+            createdAt: Date()
+        )
+    }
+
+    private func sessionPlayers(for match: GKMatch) -> [OnlinePlayer] {
+        ([GKLocalPlayer.local] + match.players).map { player in
+            OnlinePlayer(gamePlayerID: player.gamePlayerID, displayName: player.displayName)
+        }
+    }
+
+    private func refreshSessionCounts(for match: GKMatch) {
+        sessionPlayerCount = match.players.count + 1
+        expectedPlayerCount = match.expectedPlayerCount
+    }
+
+    private func handle(messageData data: Data) {
+        do {
+            let message = try JSONDecoder.fliClipOnline.decode(OnlineMatchMessage.self, from: data)
+            switch message {
+            case let .setup(setup):
+                activeHostGamePlayerID = setup.hostGamePlayerID
+                receivedSetup = setup
+                statusMessage = AppText.t(ja: "オンライン対戦の初期設定を受信しました。", en: "Received online match setup.")
+            case let .cardSelected(selection):
+                receivedCardSelection = selection
+            case let .turnResolved(resolution):
+                receivedTurnResolution = resolution
+            case let .matchEnded(matchEnd):
+                receivedMatchEnd = matchEnd
+                switch matchEnd.reason {
+                case .hostLeft, .hostDisconnected:
+                    statusMessage = AppText.t(ja: "ホストが退出したため、オンライン対戦を終了しました。", en: "The host left, so the online match ended.")
+                case .notEnoughPlayers:
+                    statusMessage = AppText.t(ja: "参加者が1人になったため、オンライン対戦を終了しました。", en: "Only one player remained, so the online match ended.")
+                }
+            case let .playerDisconnected(disconnection):
+                receivedPlayerDisconnection = disconnection
+                statusMessage = AppText.t(ja: "参加者が退出しました。", en: "A player left.")
+            case let .stateSnapshot(snapshot):
+                receivedMatchSnapshot = snapshot
+                statusMessage = AppText.t(ja: "オンライン対戦の状態を同期しました。", en: "Synced the online match state.")
+            case let .resyncRequested(request):
+                receivedResyncRequest = request
+            }
+        } catch {
+            statusMessage = AppText.t(ja: "オンライン対戦データを読み込めませんでした。", en: "Could not read online match data.")
+        }
+    }
+
+    private func present(_ viewController: UIViewController) {
+        guard let presenter = UIApplication.shared.fliClipTopViewController else {
+            statusMessage = AppText.t(ja: "画面表示の準備ができていません。", en: "The screen is not ready yet.")
+            return
+        }
+        presenter.present(viewController, animated: true)
+    }
+}
+
+extension GameCenterService: @preconcurrency GKMatchmakerViewControllerDelegate {
+    func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
+        viewController.dismiss(animated: true)
+        pendingHostInvite = false
+        statusMessage = AppText.t(ja: "オンライン対戦の作成をキャンセルしました。", en: "Cancelled online match creation.")
+    }
+
+    func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
+        viewController.dismiss(animated: true)
+        pendingHostInvite = false
+        statusMessage = AppText.t(ja: "オンライン対戦の作成に失敗しました: \(error.localizedDescription)", en: "Failed to create online match: \(error.localizedDescription)")
+    }
+
+    func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
+        viewController.dismiss(animated: true)
+        configure(match: match, asHost: pendingHostInvite)
+    }
+}
+
+extension GameCenterService: @preconcurrency GKMatchDelegate {
+    func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
+        handle(messageData: data)
+    }
+
+    func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
+        refreshSessionCounts(for: match)
+
+        switch state {
+        case .connected:
+            statusMessage = AppText.t(ja: "\(player.displayName) が参加しました。", en: "\(player.displayName) joined.")
+        case .disconnected:
+            statusMessage = AppText.t(ja: "\(player.displayName) が退出しました。", en: "\(player.displayName) left.")
+            if player.gamePlayerID == activeHostGamePlayerID {
+                receivedMatchEnd = OnlineMatchEnd(
+                    id: UUID().uuidString,
+                    matchID: match.description,
+                    hostGamePlayerID: player.gamePlayerID,
+                    reason: .hostDisconnected,
+                    endedAt: Date()
+                )
+                activeMatch = nil
+                isHost = false
+                sessionPlayerCount = 0
+                expectedPlayerCount = 0
+                statusMessage = AppText.t(ja: "ホストが退出したため、オンライン対戦を終了しました。", en: "The host left, so the online match ended.")
+            } else {
+                receivedPlayerDisconnection = OnlinePlayerDisconnection(
+                    id: UUID().uuidString,
+                    matchID: match.description,
+                    disconnectedGamePlayerID: player.gamePlayerID,
+                    nextPlayerGamePlayerID: nil,
+                    sentAt: Date()
+                )
+            }
+        case .unknown:
+            break
+        @unknown default:
+            break
+        }
+
+        refreshSessionCounts(for: match)
+    }
+}
+
+extension GameCenterService: @preconcurrency GKLocalPlayerListener {
+    func player(_ player: GKPlayer, didAccept invite: GKInvite) {
+        guard let viewController = GKMatchmakerViewController(invite: invite) else {
+            statusMessage = AppText.t(ja: "Game Centerの招待を開けませんでした。", en: "Could not open the Game Center invite.")
+            return
+        }
+        pendingHostInvite = false
+        viewController.matchmakerDelegate = self
+        present(viewController)
+    }
+}
+
+private struct HostConfiguration {
+    let sources: [OnlineHostSource]
+    let cardCount: Int
+    let clipDuration: Double
+}
+
+private struct OnlineHostSource {
+    let sourceID: String
+    let youtubeID: String
+    let title: String
+}
+
+private extension JSONEncoder {
+    static var fliClipOnline: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
+    }
+}
+
+private extension JSONDecoder {
+    static var fliClipOnline: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
+    }
+}
+
+private extension UIApplication {
+    var fliClipTopViewController: UIViewController? {
+        connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }?
+            .rootViewController?
+            .fliClipTopPresentedViewController
+    }
+}
+
+private extension UIViewController {
+    var fliClipTopPresentedViewController: UIViewController {
+        if let presentedViewController {
+            return presentedViewController.fliClipTopPresentedViewController
+        }
+        if let navigationController = self as? UINavigationController,
+           let visibleViewController = navigationController.visibleViewController {
+            return visibleViewController.fliClipTopPresentedViewController
+        }
+        if let tabBarController = self as? UITabBarController,
+           let selectedViewController = tabBarController.selectedViewController {
+            return selectedViewController.fliClipTopPresentedViewController
+        }
+        return self
+    }
+}
