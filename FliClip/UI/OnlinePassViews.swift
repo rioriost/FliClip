@@ -47,6 +47,13 @@ struct OnlineBattlePanel: View {
                 .disabled(isSecondaryDisabled)
             }
 
+            if gameCenter.activeMatch == nil && !isSessionActive {
+                Text(AppText.t(ja: "この端末: \(gameCenter.localPlayerDebugSummary)", en: "This device: \(gameCenter.localPlayerDebugSummary)"))
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(FliClipTheme.ink.opacity(0.58))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let guidanceText {
                 Text(guidanceText)
                     .font(.caption2)

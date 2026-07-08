@@ -3,7 +3,7 @@ import StoreKit
 
 @MainActor
 final class PurchaseManager: ObservableObject {
-    static let everyoneBattlePassProductID = "st.rio.fliclip.everyoneBattlePass"
+    static let everyoneBattlePassProductID = "st.rio.fliclip.pass"
 
     @Published private(set) var everyoneBattlePassProduct: Product?
     @Published private(set) var isEveryoneBattlePassUnlocked = false

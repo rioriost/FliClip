@@ -20,7 +20,7 @@
           "locale" : "en_US"
         }
       ],
-      "productID" : "st.rio.fliclip.everyoneBattlePass",
+      "productID" : "st.rio.fliclip.pass",
       "referenceName" : "Everyone Battle Pass",
       "type" : "NonConsumable"
     }

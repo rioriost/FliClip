@@ -89,7 +89,7 @@ Product:
 Product ID:
 
 ```text
-st.rio.fliclip.everyoneBattlePass
+st.rio.fliclip.pass
 ```
 
 Type:

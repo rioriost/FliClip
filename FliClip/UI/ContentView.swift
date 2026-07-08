@@ -126,7 +126,7 @@ struct ContentView: View {
         .sheet(isPresented: $isShowingOnlinePass) {
             OnlinePassSheet(purchaseManager: purchaseManager)
         }
-        .onChange(of: selectedPhotoItems) { _, newItems in
+        .onChange(of: selectedPhotoItems) { newItems in
             guard !newItems.isEmpty else {
                 return
             }
@@ -142,43 +142,43 @@ struct ContentView: View {
             didRequestGameCenterAuthentication = true
             gameCenter.authenticate()
         }
-        .onChange(of: gameCenter.receivedSetup) { _, setup in
+        .onChange(of: gameCenter.receivedSetup) { setup in
             guard let setup else {
                 return
             }
             startOnlineGame(setup: setup)
         }
-        .onChange(of: gameCenter.receivedCardSelection) { _, selection in
+        .onChange(of: gameCenter.receivedCardSelection) { selection in
             guard let selection else {
                 return
             }
             playRemoteCardSelection(selection)
         }
-        .onChange(of: gameCenter.receivedTurnResolution) { _, resolution in
+        .onChange(of: gameCenter.receivedTurnResolution) { resolution in
             guard let resolution else {
                 return
             }
             handleOnlineTurnResolution(resolution)
         }
-        .onChange(of: gameCenter.receivedMatchEnd) { _, matchEnd in
+        .onChange(of: gameCenter.receivedMatchEnd) { matchEnd in
             guard let matchEnd else {
                 return
             }
             handleOnlineMatchEnd(matchEnd)
         }
-        .onChange(of: gameCenter.receivedPlayerDisconnection) { _, disconnection in
+        .onChange(of: gameCenter.receivedPlayerDisconnection) { disconnection in
             guard let disconnection else {
                 return
             }
             handleOnlinePlayerDisconnection(disconnection)
         }
-        .onChange(of: gameCenter.receivedMatchSnapshot) { _, snapshot in
+        .onChange(of: gameCenter.receivedMatchSnapshot) { snapshot in
             guard let snapshot else {
                 return
             }
             handleOnlineSnapshot(snapshot)
         }
-        .onChange(of: gameCenter.receivedResyncRequest) { _, request in
+        .onChange(of: gameCenter.receivedResyncRequest) { request in
             guard let request else {
                 return
             }
@@ -1042,10 +1042,10 @@ private struct QuestionHistoryPanel: View {
         }
         .padding(14)
         .background(FliClipTheme.cardSurface.opacity(0.70), in: RoundedRectangle(cornerRadius: 20))
-        .onChange(of: history.sessions.count) { _, _ in
+        .onChange(of: history.sessions.count) { _ in
             page = 0
         }
-        .onChange(of: totalEntries) { _, count in
+        .onChange(of: totalEntries) { count in
             if count == 0 {
                 page = 0
             } else {

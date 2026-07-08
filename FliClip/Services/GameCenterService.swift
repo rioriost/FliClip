@@ -20,6 +20,7 @@ final class GameCenterService: NSObject, ObservableObject {
 
     private var pendingHostInvite = false
     private var activeHostGamePlayerID: String?
+    private var activeFliClipMatchID: String?
 
     var localGamePlayerID: String? {
         guard GKLocalPlayer.local.isAuthenticated else {
@@ -29,7 +30,34 @@ final class GameCenterService: NSObject, ObservableObject {
     }
 
     var activeMatchID: String? {
-        activeMatch?.description
+        activeFliClipMatchID
+    }
+
+    var localPlayerDiagnostics: String {
+        let player = GKLocalPlayer.local
+        return [
+            "authenticated=\(player.isAuthenticated)",
+            "player=\(player.displayName)",
+            "id=\(shortGamePlayerID(player.gamePlayerID))",
+            "multiplayerRestricted=\(player.isMultiplayerGamingRestricted)",
+            "communicationRestricted=\(player.isPersonalizedCommunicationRestricted)",
+            "underage=\(player.isUnderage)"
+        ].joined(separator: ", ")
+    }
+
+    var localPlayerDebugSummary: String {
+        let player = GKLocalPlayer.local
+        guard player.isAuthenticated else {
+            return AppText.t(ja: "未サインイン", en: "Not signed in")
+        }
+        return "\(player.displayName) / \(shortGamePlayerID(player.gamePlayerID))"
+    }
+
+    private func shortGamePlayerID(_ id: String) -> String {
+        guard !id.isEmpty else {
+            return "none"
+        }
+        return String(id.suffix(8))
     }
 
     func authenticate() {
@@ -46,27 +74,41 @@ final class GameCenterService: NSObject, ObservableObject {
 
                 if error != nil {
                     self.isAuthenticated = false
-                    self.statusMessage = AppText.t(ja: "Game Centerにサインインしていません。友だち対戦を作成するときに再確認します。", en: "You are not signed in to Game Center. FliClip will check again when creating a friend match.")
+                    self.statusMessage = AppText.t(
+                        ja: "Game Centerにサインインしていません。友だち対戦を作成するときに再確認します。(\(self.localPlayerDiagnostics))",
+                        en: "You are not signed in to Game Center. FliClip will check again when creating a friend match. (\(self.localPlayerDiagnostics))"
+                    )
                     return
                 }
 
                 self.isAuthenticated = GKLocalPlayer.local.isAuthenticated
                 if self.isAuthenticated {
                     GKLocalPlayer.local.register(self)
-                    self.statusMessage = AppText.t(ja: "Game Centerにサインインしました。", en: "Signed in to Game Center.")
+                    self.statusMessage = AppText.t(
+                        ja: "Game Centerにサインインしました。(\(self.localPlayerDiagnostics))",
+                        en: "Signed in to Game Center. (\(self.localPlayerDiagnostics))"
+                    )
                 }
             }
         }
     }
 
     var canStartSession: Bool {
-        isHost && activeMatch != nil && expectedPlayerCount == 0 && sessionPlayerCount >= 2
+        isHost && activeMatch != nil && sessionPlayerCount >= 2
     }
 
     func inviteFriends() {
         guard GKLocalPlayer.local.isAuthenticated else {
             statusMessage = AppText.t(ja: "Game Centerにサインインしてください。", en: "Please sign in to Game Center.")
             authenticate()
+            return
+        }
+
+        guard !GKLocalPlayer.local.isMultiplayerGamingRestricted else {
+            statusMessage = AppText.t(
+                ja: "Game Centerがこの端末またはアカウントでマルチプレイヤーを制限しています。設定 > スクリーンタイム > コンテンツ制限 > Game Center を確認してください。(\(localPlayerDiagnostics))",
+                en: "Game Center is restricting multiplayer on this device or account. Check Settings > Screen Time > Content Restrictions > Game Center. (\(localPlayerDiagnostics))"
+            )
             return
         }
 
@@ -87,6 +129,8 @@ final class GameCenterService: NSObject, ObservableObject {
             return
         }
         viewController.matchmakerDelegate = self
+        viewController.matchmakingMode = .inviteOnly
+        viewController.canStartWithMinimumPlayers = true
         present(viewController)
     }
 
@@ -98,13 +142,20 @@ final class GameCenterService: NSObject, ObservableObject {
 
         refreshSessionCounts(for: activeMatch)
         guard canStartSession else {
-            statusMessage = AppText.t(ja: "友だちの参加を待っています...", en: "Waiting for friends to join...")
+            statusMessage = AppText.t(
+                ja: "友だちの参加を待っています... (connected=\(sessionPlayerCount), expected=\(expectedPlayerCount))",
+                en: "Waiting for friends to join... (connected=\(sessionPlayerCount), expected=\(expectedPlayerCount))"
+            )
             return nil
         }
 
+        GKMatchmaker.shared().finishMatchmaking(for: activeMatch)
         activeHostGamePlayerID = GKLocalPlayer.local.gamePlayerID
         let players = sessionPlayers(for: activeMatch)
-        statusMessage = AppText.t(ja: "対戦セッションを開始しました。ホストがゲーム設定を行ってください。", en: "Started the battle session. The host can now configure the game.")
+        statusMessage = AppText.t(
+            ja: "対戦セッションを開始しました。ホストがゲーム設定を行ってください。 (players=\(players.count), expected=\(expectedPlayerCount))",
+            en: "Started the battle session. The host can now configure the game. (players=\(players.count), expected=\(expectedPlayerCount))"
+        )
         return players
     }
 
@@ -138,7 +189,14 @@ final class GameCenterService: NSObject, ObservableObject {
             senderGamePlayerID: setup.hostGamePlayerID,
             knownHostGamePlayerID: setup.hostGamePlayerID
         ) else {
-            statusMessage = AppText.t(ja: "オンライン対戦のゲーム設定が不正です。", en: "The online match setup is invalid.")
+            let reason = setup.validationFailureReason(
+                senderGamePlayerID: setup.hostGamePlayerID,
+                activeMatchID: activeMatchID
+            ) ?? "unknown"
+            statusMessage = AppText.t(
+                ja: "オンライン対戦のゲーム設定が不正です。(\(reason))",
+                en: "The online match setup is invalid. (\(reason))"
+            )
             return
         }
 
@@ -172,6 +230,7 @@ final class GameCenterService: NSObject, ObservableObject {
         sessionPlayerCount = 0
         expectedPlayerCount = 0
         activeHostGamePlayerID = nil
+        activeFliClipMatchID = nil
         statusMessage = AppText.t(ja: "オンライン対戦を終了しました。", en: "Online match ended.")
     }
 
@@ -287,14 +346,21 @@ final class GameCenterService: NSObject, ObservableObject {
         activeMatch = match
         match.delegate = self
         isHost = asHost
+        if asHost {
+            activeHostGamePlayerID = GKLocalPlayer.local.gamePlayerID
+        }
         pendingHostInvite = false
         refreshSessionCounts(for: match)
+        print("[FliClipGameCenter] configure asHost=\(asHost) players=\(sessionPlayerCount) expected=\(expectedPlayerCount) match=\(match)")
         statusMessage = asHost
             ? AppText.t(ja: "友だちの参加を待っています。揃ったら対戦開始してください。", en: "Waiting for friends to join. Start the session when everyone is ready.")
             : AppText.t(ja: "招待された対戦セッションに参加しました。ホストの開始を待っています。", en: "Joined the invited battle session. Waiting for the host to start.")
     }
 
     private func makeSetupPayload(match: GKMatch, configuration: HostConfiguration) -> OnlineMatchSetupPayload? {
+        let matchID = activeFliClipMatchID ?? UUID().uuidString
+        activeFliClipMatchID = matchID
+
         let pairCount = min(configuration.sources.count, max(2, configuration.cardCount / 2))
         let selectedSources = Array(configuration.sources.shuffled().prefix(pairCount))
         let sourcePayloads = selectedSources.map { source in
@@ -316,7 +382,7 @@ final class GameCenterService: NSObject, ObservableObject {
 
         return OnlineMatchSetupPayload(
             schemaVersion: 1,
-            matchID: match.description,
+            matchID: matchID,
             hostGamePlayerID: GKLocalPlayer.local.gamePlayerID,
             players: players,
             sources: sourcePayloads,
@@ -336,6 +402,7 @@ final class GameCenterService: NSObject, ObservableObject {
     private func refreshSessionCounts(for match: GKMatch) {
         sessionPlayerCount = match.players.count + 1
         expectedPlayerCount = match.expectedPlayerCount
+        print("[FliClipGameCenter] counts players=\(sessionPlayerCount) expected=\(expectedPlayerCount) remotePlayers=\(match.players.map(\.displayName))")
     }
 
     private func handle(messageData data: Data, fromRemotePlayer player: GKPlayer) {
@@ -349,6 +416,7 @@ final class GameCenterService: NSObject, ObservableObject {
             switch message {
             case let .setup(setup):
                 activeHostGamePlayerID = setup.hostGamePlayerID
+                activeFliClipMatchID = setup.matchID
                 receivedSetup = setup
                 statusMessage = AppText.t(ja: "オンライン対戦の初期設定を受信しました。", en: "Received online match setup.")
             case let .cardSelected(selection):
@@ -400,11 +468,16 @@ extension GameCenterService: @preconcurrency GKMatchmakerViewControllerDelegate 
     func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
         viewController.dismiss(animated: true)
         pendingHostInvite = false
-        statusMessage = AppText.t(ja: "オンライン対戦の作成に失敗しました: \(error.localizedDescription)", en: "Failed to create online match: \(error.localizedDescription)")
+        let nsError = error as NSError
+        statusMessage = AppText.t(
+            ja: "オンライン対戦の作成に失敗しました: \(error.localizedDescription) [\(nsError.domain) \(nsError.code)] (\(localPlayerDiagnostics))",
+            en: "Failed to create online match: \(error.localizedDescription) [\(nsError.domain) \(nsError.code)] (\(localPlayerDiagnostics))"
+        )
     }
 
     func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
         viewController.dismiss(animated: true)
+        print("[FliClipGameCenter] didFindMatch pendingHostInvite=\(pendingHostInvite) players=\(match.players.count + 1) expected=\(match.expectedPlayerCount) match=\(match)")
         configure(match: match, asHost: pendingHostInvite)
     }
 }
@@ -416,6 +489,7 @@ extension GameCenterService: @preconcurrency GKMatchDelegate {
 
     func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
         refreshSessionCounts(for: match)
+        print("[FliClipGameCenter] didChange player=\(player.displayName) state=\(state.rawValue) players=\(sessionPlayerCount) expected=\(expectedPlayerCount)")
 
         switch state {
         case .connected:
@@ -461,7 +535,9 @@ extension GameCenterService: @preconcurrency GKLocalPlayerListener {
             return
         }
         pendingHostInvite = false
+        activeHostGamePlayerID = invite.sender.gamePlayerID
         viewController.matchmakerDelegate = self
+        viewController.canStartWithMinimumPlayers = true
         present(viewController)
     }
 }
