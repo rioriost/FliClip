@@ -202,7 +202,8 @@ struct ContentView: View {
             isOnlineSessionActive: isOnlineSessionActive,
             onAddYouTube: addYouTubeSources,
             onStart: startGame,
-            onInviteOnline: inviteOnlineFriends,
+            onInviteOnlineFriends: inviteOnlineFriends,
+            onFindNearbyOnline: findNearbyOnlinePlayers,
             onBeginOnlineSession: beginOnlineSession,
             onEndOnlineSession: endOnlineSession,
             onShowOnlinePass: { isShowingOnlinePass = true },
@@ -322,6 +323,15 @@ struct ContentView: View {
         }
 
         gameCenter.inviteFriends()
+    }
+
+    private func findNearbyOnlinePlayers() {
+        guard purchaseManager.isEveryoneBattlePassUnlocked else {
+            isShowingOnlinePass = true
+            return
+        }
+
+        gameCenter.findNearbyPlayers()
     }
 
     private func beginOnlineSession() {
@@ -885,7 +895,8 @@ private struct HomeView: View {
     var isOnlineSessionActive: Bool
     var onAddYouTube: () -> Void
     var onStart: () -> Void
-    var onInviteOnline: () -> Void
+    var onInviteOnlineFriends: () -> Void
+    var onFindNearbyOnline: () -> Void
     var onBeginOnlineSession: () -> Void
     var onEndOnlineSession: () -> Void
     var onShowOnlinePass: () -> Void
@@ -926,7 +937,8 @@ private struct HomeView: View {
                     purchaseManager: purchaseManager,
                     gameCenter: gameCenter,
                     isSessionActive: isOnlineSessionActive,
-                    onInvite: onInviteOnline,
+                    onInviteFriends: onInviteOnlineFriends,
+                    onFindNearby: onFindNearbyOnline,
                     onBeginSession: onBeginOnlineSession,
                     onEndSession: onEndOnlineSession,
                     onShowPaywall: onShowOnlinePass

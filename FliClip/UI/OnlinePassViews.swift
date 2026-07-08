@@ -6,7 +6,8 @@ struct OnlineBattlePanel: View {
     @ObservedObject var gameCenter: GameCenterService
 
     var isSessionActive: Bool
-    var onInvite: () -> Void
+    var onInviteFriends: () -> Void
+    var onFindNearby: () -> Void
     var onBeginSession: () -> Void
     var onEndSession: () -> Void
     var onShowPaywall: () -> Void
@@ -23,29 +24,18 @@ struct OnlineBattlePanel: View {
                     .foregroundStyle(FliClipTheme.ink.opacity(0.66))
             }
 
-            HStack(spacing: 8) {
-                Button(action: onShowPaywall) {
-                    Text(purchaseManager.isEveryoneBattlePassUnlocked ? AppText.t(ja: "購入済み", en: "Purchased") : AppText.t(ja: "パスを購入", en: "Buy Pass"))
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                }
-                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.softLilac))
-                .disabled(purchaseManager.isLoading)
-
-                Button(action: secondaryAction) {
-                    Label(secondaryTitle, systemImage: secondaryIcon)
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.76)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                }
-                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
-                .disabled(isSecondaryDisabled)
+            Button(action: onShowPaywall) {
+                Text(purchaseManager.isEveryoneBattlePassUnlocked ? AppText.t(ja: "購入済み", en: "Purchased") : AppText.t(ja: "パスを購入", en: "Buy Pass"))
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
             }
+            .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.softLilac))
+            .disabled(purchaseManager.isLoading)
+
+            matchmakingControls
 
             if gameCenter.activeMatch == nil && !isSessionActive {
                 Text(AppText.t(ja: "この端末: \(gameCenter.localPlayerDebugSummary)", en: "This device: \(gameCenter.localPlayerDebugSummary)"))
@@ -59,12 +49,54 @@ struct OnlineBattlePanel: View {
                     .font(.caption2)
                     .foregroundStyle(FliClipTheme.ink.opacity(0.54))
             }
+
+            debugControls
         }
         .padding(14)
         .background(FliClipTheme.cardSurface.opacity(0.70), in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private var secondaryTitle: String {
+    @ViewBuilder
+    private var matchmakingControls: some View {
+        if isSessionActive || gameCenter.activeMatch != nil {
+            Button(action: sessionAction) {
+                Label(sessionTitle, systemImage: sessionIcon)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.76)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+            }
+            .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
+            .disabled(isSessionButtonDisabled)
+        } else {
+            HStack(spacing: 8) {
+                Button(action: onInviteFriends) {
+                    Label(AppText.t(ja: "友だちを招待", en: "Invite Friends"), systemImage: "person.badge.plus")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.74)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                }
+                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
+                .disabled(isMatchmakingDisabled)
+
+                Button(action: onFindNearby) {
+                    Label(AppText.t(ja: "近くの人と対戦", en: "Nearby Players"), systemImage: "dot.radiowaves.left.and.right")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.68)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                }
+                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.lemonSpark))
+                .disabled(isMatchmakingDisabled)
+            }
+        }
+    }
+
+    private var sessionTitle: String {
         if isSessionActive {
             return gameCenter.isHost ? AppText.t(ja: "対戦終了", en: "End Session") : AppText.t(ja: "参加中", en: "Joined")
         }
@@ -74,7 +106,7 @@ struct OnlineBattlePanel: View {
         return AppText.t(ja: "友だちを招待", en: "Invite Friends")
     }
 
-    private var secondaryIcon: String {
+    private var sessionIcon: String {
         if isSessionActive {
             return gameCenter.isHost ? "xmark.circle.fill" : "person.2.fill"
         }
@@ -84,7 +116,11 @@ struct OnlineBattlePanel: View {
         return "person.badge.plus"
     }
 
-    private var isSecondaryDisabled: Bool {
+    private var isMatchmakingDisabled: Bool {
+        purchaseManager.isLoading || !purchaseManager.isEveryoneBattlePassUnlocked
+    }
+
+    private var isSessionButtonDisabled: Bool {
         if purchaseManager.isLoading || !purchaseManager.isEveryoneBattlePassUnlocked {
             return true
         }
@@ -97,13 +133,11 @@ struct OnlineBattlePanel: View {
         return false
     }
 
-    private func secondaryAction() {
+    private func sessionAction() {
         if isSessionActive {
             onEndSession()
         } else if gameCenter.activeMatch != nil {
             onBeginSession()
-        } else {
-            onInvite()
         }
     }
 
@@ -121,7 +155,51 @@ struct OnlineBattlePanel: View {
                 ? AppText.t(ja: "友だちが揃ったら対戦開始してください。", en: "Start the session when everyone has joined.")
                 : AppText.t(ja: "ホストが対戦開始するまで待っています。", en: "Waiting for the host to start the session.")
         }
-        return AppText.t(ja: "ゲームごとではなく、連続して遊ぶ対戦セッションに招待します。", en: "Invite friends to a session that can continue across games.")
+        return AppText.t(ja: "友だちはGame Center招待、近くの端末は近距離マッチングで探します。", en: "Invite Game Center friends, or search nearby devices with nearby matchmaking.")
+    }
+
+    private var debugControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(
+                get: { gameCenter.isDebugLoggingEnabled },
+                set: { gameCenter.setDebugLoggingEnabled($0) }
+            )) {
+                Text(AppText.t(ja: "デバッグログ", en: "Debug Logs"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(FliClipTheme.ink.opacity(0.72))
+            }
+            .toggleStyle(.switch)
+
+            if gameCenter.isDebugLoggingEnabled {
+                HStack {
+                    Text(AppText.t(ja: "Game Centerログ", en: "Game Center Logs"))
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(FliClipTheme.ink.opacity(0.58))
+
+                    Spacer()
+
+                    Button(AppText.t(ja: "消去", en: "Clear")) {
+                        gameCenter.clearDebugLog()
+                    }
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(FliClipTheme.brandPink)
+                }
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(gameCenter.debugLogLines.suffix(12).enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(FliClipTheme.ink.opacity(0.62))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .frame(maxHeight: 132)
+                .padding(8)
+                .background(FliClipTheme.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
     }
 }
 

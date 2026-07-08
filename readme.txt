@@ -8,7 +8,8 @@ FliClip は、YouTube の公式 iframe Player または iOS のローカル動�
 
 - アプリ名称: FliClip
 - Bundle ID: st.rio.fliclip
-- 対応: iOS 17.0 以降
+- 最低対応: iOS 16.0 以降
+- 公式サポート: Appleがサポートを継続しているiOS/iPadOSバージョン以降
 - UI: SwiftUI
 - YouTube再生: WKWebView + YouTube IFrame Player API
 - ローカル動画再生: AVPlayer
@@ -59,7 +60,7 @@ Shorts URLは動画ID抽出の入力形式として対応している」と説�
 
 - 写真ライブラリ: Photos の動画をゲームソースとして選択するために読み取りアクセスを使用します。
 - Files: ユーザーが明示的に選んだ動画ファイルURLを AVPlayer で再生します。
-- Game Center: 友人招待によるリアルタイム対戦の作成・参加に使用します。
+- Game Center: 友人招待、近くのプレイヤー検索によるリアルタイム対戦の作成・参加に使用します。
 - In-App Purchase: 「みんなで対戦パス」の購入・復元に使用します。
 - Entitlements: FliClip.entitlements はXcodeプロジェクトに接続済みで、Game Center entitlementを含みます。
 
@@ -106,7 +107,8 @@ Shorts URLは動画ID抽出の入力形式として対応している」と説�
 - ローカル動画の AVPlayer 再生
 - 指定秒数再生後に盤面へ復帰
 - 「みんなで対戦パス」のStoreKit 2購入・復元導線
-- Game Center認証と友人招待マッチ作成導線
+- Game Center認証、友だち招待、近くの人とのマッチ作成導線
+- Game Centerのデバッグログ表示モード
 - ホストが選んだYouTubeソースとカード配置をGameKitで送信するオンライン初期化ペイロード
 - 初期化ペイロード受信後、全参加者が同じカード配置でゲーム画面へ遷移
 - 手番プレイヤーのカード選択をGameKitで送信し、参加者側でも同じカードを開いて再生
@@ -130,7 +132,7 @@ App Store Connect の本番設定を除き、以下の手順で実機確認し�
 2. 各端末で別々のApple Account / Game Centerアカウントにサインインします。同じGame Centerアカウントを複数端末で使うと同一プレイヤーIDとして扱われ、手番・スコア同期の検証ができません。
 3. Xcodeから各端末へ同じビルドをインストールします。
 4. ホスト端末ではStoreKitローカル設定またはSandbox/TestFlightで「みんなで対戦パス」が購入済みになる状態を作ります。招待される端末では購入不要です。
-5. ホスト端末でYouTubeリストURLまたは複数のShorts URLを取得し、「友だちを招待」からGame Center招待を送ります。
+5. ホスト端末でYouTubeリストURLまたは複数のShorts URLを取得し、「友だちを招待」からGame Center招待を送ります。近距離検出を確認する場合は「近くの人と対戦」を使用します。
 6. 参加端末で招待を受け、全端末が同じカード配置でゲーム画面に入ることを確認します。
 7. 手番、動画再生、ターン結果、スコア、カード取得アニメーションが全端末で一致することを確認します。
 8. 参加者の1人が戻る操作やアプリ終了で退出した場合、残りの参加者へ手番が進むことを確認します。
