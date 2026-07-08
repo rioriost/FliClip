@@ -230,7 +230,8 @@ private struct PlayerCornerBadge: View {
         .onAppear {
             displayedScore = player.score
         }
-        .onChange(of: player.score) { oldScore, newScore in
+        .onChange(of: player.score) { newScore in
+            let oldScore = displayedScore ?? newScore
             animateScoreChange(from: oldScore, to: newScore)
         }
     }
@@ -350,7 +351,7 @@ private struct DealtCardButton: View {
                 appeared = true
             }
         }
-        .onChange(of: dealID) { _, _ in
+        .onChange(of: dealID) { _ in
             appeared = false
             DispatchQueue.main.async {
                 appeared = true

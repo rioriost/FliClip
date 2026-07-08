@@ -67,7 +67,7 @@ Shorts URLは動画ID抽出の入力形式として対応している」と説�
 ------------
 
 - 商品名: みんなで対戦パス
-- Product ID: st.rio.fliclip.everyoneBattlePass
+- Product ID: st.rio.fliclip.pass
 - 種別: Non-consumable（買い切り）
 - 想定価格: 480円
 - 購入者だけがオンライン対戦の部屋を作成できます。

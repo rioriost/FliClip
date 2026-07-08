@@ -16,6 +16,40 @@ final class OnlineMatchSecurityTests: XCTestCase {
         XCTAssertEqual(decoded, .setup(setup))
     }
 
+    func testSetupUsesOwnMatchIDBeforeActiveOnlineMatchExists() throws {
+        var setup = validSetup()
+        setup = OnlineMatchSetupPayload(
+            schemaVersion: setup.schemaVersion,
+            matchID: UUID().uuidString,
+            hostGamePlayerID: setup.hostGamePlayerID,
+            players: setup.players,
+            sources: setup.sources,
+            cards: setup.cards,
+            startingPlayerIndex: setup.startingPlayerIndex,
+            clipDuration: setup.clipDuration,
+            createdAt: setup.createdAt
+        )
+        let data = try JSONEncoder.fliClipOnline.encode(OnlineMatchMessage.setup(setup))
+
+        let decoded = try OnlineMatchSecurity.decodeMessage(
+            from: data,
+            activeMatchID: "game-center-description-is-not-the-fliclip-id",
+            senderGamePlayerID: "host",
+            knownHostGamePlayerID: "host"
+        )
+
+        XCTAssertEqual(decoded, .setup(setup))
+    }
+
+    func testSetupRequiresKnownHostWhenInviteSenderIsKnown() {
+        XCTAssertFalse(
+            OnlineMatchMessage.setup(validSetup()).isValid(
+                senderGamePlayerID: "host",
+                knownHostGamePlayerID: "different-host"
+            )
+        )
+    }
+
     func testSetupRejectsInvalidYouTubeID() {
         var setup = validSetup()
         setup = OnlineMatchSetupPayload(
@@ -44,10 +78,10 @@ final class OnlineMatchSecurityTests: XCTestCase {
             players: validPlayers(),
             sources: validSources(),
             cards: [
-                OnlineCard(cardID: "card-a1", sourceID: "source-a", pairKey: "source-a", position: 0),
-                OnlineCard(cardID: "card-a1", sourceID: "source-a", pairKey: "source-a", position: 0),
-                OnlineCard(cardID: "card-b1", sourceID: "source-b", pairKey: "source-b", position: 2),
-                OnlineCard(cardID: "card-b2", sourceID: "source-b", pairKey: "source-b", position: 3)
+                OnlineCard(cardID: "card-a1", sourceID: "youtube:AAAAABBBBB1", pairKey: "youtube:AAAAABBBBB1", position: 0),
+                OnlineCard(cardID: "card-a1", sourceID: "youtube:AAAAABBBBB1", pairKey: "youtube:AAAAABBBBB1", position: 0),
+                OnlineCard(cardID: "card-b1", sourceID: "youtube:AAAAABBBBB2", pairKey: "youtube:AAAAABBBBB2", position: 2),
+                OnlineCard(cardID: "card-b2", sourceID: "youtube:AAAAABBBBB2", pairKey: "youtube:AAAAABBBBB2", position: 3)
             ],
             startingPlayerIndex: 0,
             clipDuration: 5,
@@ -146,10 +180,10 @@ final class OnlineMatchSecurityTests: XCTestCase {
             players: validPlayers(),
             sources: validSources(),
             cards: [
-                OnlineCard(cardID: "card-a1", sourceID: "source-a", pairKey: "source-a", position: 0),
-                OnlineCard(cardID: "card-a2", sourceID: "source-a", pairKey: "source-a", position: 1),
-                OnlineCard(cardID: "card-b1", sourceID: "source-b", pairKey: "source-b", position: 2),
-                OnlineCard(cardID: "card-b2", sourceID: "source-b", pairKey: "source-b", position: 3)
+                OnlineCard(cardID: "card-a1", sourceID: "youtube:AAAAABBBBB1", pairKey: "youtube:AAAAABBBBB1", position: 0),
+                OnlineCard(cardID: "card-a2", sourceID: "youtube:AAAAABBBBB1", pairKey: "youtube:AAAAABBBBB1", position: 1),
+                OnlineCard(cardID: "card-b1", sourceID: "youtube:AAAAABBBBB2", pairKey: "youtube:AAAAABBBBB2", position: 2),
+                OnlineCard(cardID: "card-b2", sourceID: "youtube:AAAAABBBBB2", pairKey: "youtube:AAAAABBBBB2", position: 3)
             ],
             startingPlayerIndex: 0,
             clipDuration: 5,
@@ -166,8 +200,8 @@ final class OnlineMatchSecurityTests: XCTestCase {
 
     private func validSources() -> [OnlineVideoSource] {
         [
-            OnlineVideoSource(sourceID: "source-a", youtubeID: "AAAAABBBBB1", title: "A"),
-            OnlineVideoSource(sourceID: "source-b", youtubeID: "AAAAABBBBB2", title: "B")
+            OnlineVideoSource(sourceID: "youtube:AAAAABBBBB1", youtubeID: "AAAAABBBBB1", title: "A"),
+            OnlineVideoSource(sourceID: "youtube:AAAAABBBBB2", youtubeID: "AAAAABBBBB2", title: "B")
         ]
     }
 }

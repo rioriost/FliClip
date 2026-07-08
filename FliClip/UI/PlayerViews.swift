@@ -186,8 +186,17 @@ struct LocalVideoPlayerView: View {
                         }
                     }
             } else if let errorMessage {
-                ContentUnavailableView(AppText.t(ja: "再生できません", en: "Cannot Play"), systemImage: "exclamationmark.triangle", description: Text(errorMessage))
-                    .foregroundStyle(.white)
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 34, weight: .semibold))
+                    Text(AppText.t(ja: "再生できません", en: "Cannot Play"))
+                        .font(.headline)
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .multilineTextAlignment(.center)
+                }
+                .foregroundStyle(.white)
+                .padding()
             } else {
                 ProgressView()
                     .tint(.white)

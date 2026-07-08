@@ -212,7 +212,8 @@ extension OnlineMatchMessage {
     ) -> Bool {
         switch self {
         case let .setup(setup):
-            return setup.isValid(senderGamePlayerID: senderGamePlayerID, activeMatchID: activeMatchID)
+            return setup.isValid(senderGamePlayerID: senderGamePlayerID)
+                && OnlineMatchSecurity.senderIsKnownHost(senderGamePlayerID, knownHostGamePlayerID: knownHostGamePlayerID)
         case let .cardSelected(selection):
             return selection.isValid(activeMatchID: activeMatchID, senderGamePlayerID: senderGamePlayerID)
         case let .turnResolved(resolution):
@@ -232,6 +233,10 @@ extension OnlineMatchMessage {
 
 extension OnlineMatchSetupPayload {
     func isValid(senderGamePlayerID: String? = nil, activeMatchID: String? = nil) -> Bool {
+        validationFailureReason(senderGamePlayerID: senderGamePlayerID, activeMatchID: activeMatchID) == nil
+    }
+
+    func validationFailureReason(senderGamePlayerID: String? = nil, activeMatchID: String? = nil) -> String? {
         guard schemaVersion == OnlineMatchSecurity.schemaVersion,
               OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID),
               OnlineMatchSecurity.isSafeString(hostGamePlayerID),
@@ -242,13 +247,13 @@ extension OnlineMatchSetupPayload {
               cards.count.isMultiple(of: 2),
               players.indices.contains(startingPlayerIndex),
               OnlineMatchSecurity.allowedClipDurations.contains(clipDuration) else {
-            return false
+            return "basic fields"
         }
 
         guard OnlineMatchSecurity.hasUniqueSafeStrings(players.map(\.gamePlayerID)),
               players.contains(where: { $0.gamePlayerID == hostGamePlayerID }),
               players.allSatisfy({ OnlineMatchSecurity.isSafeString($0.displayName, allowEmpty: true) }) else {
-            return false
+            return "players"
         }
 
         guard OnlineMatchSecurity.hasUniqueSafeStrings(sources.map(\.sourceID)),
@@ -256,7 +261,7 @@ extension OnlineMatchSetupPayload {
                   OnlineMatchSecurity.isValidYouTubeID($0.youtubeID)
                       && OnlineMatchSecurity.isSafeString($0.title, allowEmpty: true)
               }) else {
-            return false
+            return "sources"
         }
 
         let sourceIDs = Set(sources.map(\.sourceID))
@@ -267,13 +272,16 @@ extension OnlineMatchSetupPayload {
                       && sourceIDs.contains($0.sourceID)
                       && sourceIDs.contains($0.pairKey)
               }) else {
-            return false
+            return "cards"
         }
 
         let groupedByPairKey = Dictionary(grouping: cards, by: \.pairKey)
-        return groupedByPairKey.values.allSatisfy { pairCards in
+        guard groupedByPairKey.values.allSatisfy({ pairCards in
             pairCards.count == 2 && Set(pairCards.map(\.sourceID)).count == 1
+        }) else {
+            return "pairs"
         }
+        return nil
     }
 }
 
