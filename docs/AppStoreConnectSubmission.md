@@ -14,7 +14,7 @@ Publish these files in the public GitHub repository before App Review:
 Recommended App Store Connect Privacy Policy URL:
 
 ```text
-https://github.com/rio/FliClip/blob/main/docs/PrivacyPolicy.en.md
+https://github.com/rioriost/FliClip/blob/main/docs/PrivacyPolicy.en.md
 ```
 
 If the repository uses GitHub Pages, prefer the rendered Pages URL instead of the `blob` URL.
