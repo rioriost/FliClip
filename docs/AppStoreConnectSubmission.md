@@ -1,6 +1,6 @@
 # App Store Connect Submission Notes
 
-Last updated: 2026-07-07
+Last updated: 2026-07-11
 
 This document collects text and checklist items that should be used when submitting FliClip to TestFlight or App Review.
 
@@ -14,7 +14,7 @@ Publish these files in the public GitHub repository before App Review:
 Recommended App Store Connect Privacy Policy URL:
 
 ```text
-https://github.com/<owner>/FliClip/blob/main/docs/PrivacyPolicy.en.md
+https://github.com/rio/FliClip/blob/main/docs/PrivacyPolicy.en.md
 ```
 
 If the repository uses GitHub Pages, prefer the rendered Pages URL instead of the `blob` URL.
@@ -127,4 +127,5 @@ This non-consumable unlocks the ability to host Game Center friend-match session
 - `docs/SecurityReview.md`
 - `docs/AppStoreConnectSubmission.md`
 - `FliClip/Resources/PrivacyInfo.xcprivacy`
-- `readme.txt`
+- `README.md`
+- `LICENSE`

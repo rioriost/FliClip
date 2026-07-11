@@ -1,6 +1,6 @@
 # FliClip Privacy Policy
 
-Effective date: July 7, 2026
+Effective date: July 11, 2026
 
 FliClip is an iOS memory game that lets players use YouTube videos or local videos from the Photos library as card content.
 
@@ -25,15 +25,17 @@ FliClip does not download YouTube video files. During playback, YouTube content 
 
 If you choose videos from the Photos library, FliClip copies the selected videos into the app's local container so they can be used during the game. These files are not uploaded to a FliClip server.
 
-### Question history
+### Question history and local settings
 
-FliClip stores recent game history locally on your device, including titles and video identifiers or local file references needed to show the history list. You can clear this history from within the app.
+FliClip stores recent game history and app settings locally on your device. History may include titles and video identifiers or local file references needed to show the history list. Settings may include the purchase entitlement state, gameplay preferences, and local debug preferences. You can clear question history from within the app.
 
 ### Game Center
 
 FliClip uses Apple Game Center for friend matches. During an online match, FliClip exchanges game state with the other participants through GameKit, including player identifiers, display names, selected cards, scores, YouTube video IDs, video titles, and card layout.
 
 FliClip does not send this online match data to a developer-operated server.
+
+Debug logging for Game Center sessions is available only in development/debug builds. These logs are shown locally for troubleshooting and are not uploaded to a FliClip server.
 
 ### In-app purchases
 
@@ -60,7 +62,7 @@ FliClip allows users to enter arbitrary YouTube URLs. The videos available throu
 
 ## Data Retention
 
-Local game history and selected local videos remain on the device until they are cleared by the user or the app is deleted. Game Center and StoreKit data are managed by Apple.
+Local game history and selected local videos remain on the device until they are cleared by the user or the app is deleted. Local settings remain until changed, reset, or the app is deleted. Game Center and StoreKit data are managed by Apple.
 
 ## Security
 
