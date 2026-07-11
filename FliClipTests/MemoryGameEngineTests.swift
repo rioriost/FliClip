@@ -3,6 +3,38 @@ import XCTest
 
 @MainActor
 final class MemoryGameEngineTests: XCTestCase {
+    func testCompetitionRankingKeepsTiedPlayersAtSameRank() {
+        let players = [
+            Player(name: "A", isCPU: false, score: 3),
+            Player(name: "B", isCPU: false, score: 3),
+            Player(name: "C", isCPU: false, score: 1),
+            Player(name: "D", isCPU: false, score: 0)
+        ]
+
+        let rankedPlayers = PlayerRanking.competitionRanks(for: players)
+
+        XCTAssertEqual(rankedPlayers.map(\.rank), [1, 1, 3, 4])
+        XCTAssertEqual(rankedPlayers.map(\.player.name), ["A", "B", "C", "D"])
+    }
+
+    func testCompetitionRankingHandlesFourWayAndLowerTies() {
+        let allTied = [
+            Player(name: "A", isCPU: false, score: 2),
+            Player(name: "B", isCPU: false, score: 2),
+            Player(name: "C", isCPU: false, score: 2),
+            Player(name: "D", isCPU: false, score: 2)
+        ]
+        XCTAssertEqual(PlayerRanking.competitionRanks(for: allTied).map(\.rank), [1, 1, 1, 1])
+
+        let lowerTied = [
+            Player(name: "A", isCPU: false, score: 3),
+            Player(name: "B", isCPU: false, score: 1),
+            Player(name: "C", isCPU: false, score: 1),
+            Player(name: "D", isCPU: false, score: 1)
+        ]
+        XCTAssertEqual(PlayerRanking.competitionRanks(for: lowerTied).map(\.rank), [1, 2, 2, 2])
+    }
+
     func testStartBuildsPairsAndCPUPlayers() {
         let engine = MemoryGameEngine()
 

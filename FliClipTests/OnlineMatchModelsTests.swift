@@ -70,6 +70,34 @@ final class OnlineMatchModelsTests: XCTestCase {
                     selectedAt: Date(timeIntervalSince1970: 4)
                 )
             ),
+            .sessionStarted(
+                OnlineSessionStarted(
+                    id: "session",
+                    matchID: "match",
+                    hostGamePlayerID: "host",
+                    playerCount: 2,
+                    startedAt: Date(timeIntervalSince1970: 8)
+                )
+            ),
+            .playbackFinished(
+                OnlinePlaybackFinished(
+                    id: "playback",
+                    matchID: "match",
+                    selectionID: "selection",
+                    cardID: "card",
+                    playerGamePlayerID: "guest",
+                    finishedAt: Date(timeIntervalSince1970: 9)
+                )
+            ),
+            .stateAcknowledged(
+                OnlineStateAcknowledgement(
+                    id: "acknowledgement",
+                    matchID: "match",
+                    stateID: "resolution",
+                    playerGamePlayerID: "guest",
+                    acknowledgedAt: Date(timeIntervalSince1970: 10)
+                )
+            ),
             .matchEnded(
                 OnlineMatchEnd(
                     id: "end",

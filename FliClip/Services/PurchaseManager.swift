@@ -11,6 +11,7 @@ final class PurchaseManager: ObservableObject {
     @Published var statusMessage: String?
 
     private var updatesTask: Task<Void, Never>?
+    private var isRestoringPurchases = false
 
     init() {
         updatesTask = listenForTransactions()
@@ -71,21 +72,51 @@ final class PurchaseManager: ObservableObject {
     }
 
     func restorePurchases() async {
-        isLoading = true
-        defer { isLoading = false }
+        guard !isRestoringPurchases else {
+            return
+        }
 
+        isLoading = true
+        isRestoringPurchases = true
+        statusMessage = AppText.t(ja: "購入を復元しています...", en: "Restoring purchases...")
+        defer {
+            isLoading = false
+            isRestoringPurchases = false
+        }
+
+        var syncError: Error?
         do {
             try await AppStore.sync()
-            await refreshPurchasedProducts()
-            statusMessage = isEveryoneBattlePassUnlocked
-                ? AppText.t(ja: "購入を復元しました。", en: "Purchase restored.")
-                : AppText.t(ja: "復元できる購入はありませんでした。", en: "No purchases to restore.")
         } catch {
+            syncError = error
+        }
+
+        if await waitForBattlePassEntitlement() {
+            statusMessage = AppText.t(ja: "購入を復元しました。", en: "Purchase restored.")
+        } else if syncError != nil {
             statusMessage = AppText.t(ja: "購入の復元に失敗しました。", en: "Failed to restore purchases.")
+        } else {
+            statusMessage = AppText.t(ja: "復元できる購入はありませんでした。", en: "No purchases to restore.")
         }
     }
 
     func refreshPurchasedProducts() async {
+        isEveryoneBattlePassUnlocked = await hasBattlePassEntitlement()
+    }
+
+    private func waitForBattlePassEntitlement() async -> Bool {
+        for _ in 0..<6 {
+            if await hasBattlePassEntitlement() {
+                isEveryoneBattlePassUnlocked = true
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(350))
+        }
+        isEveryoneBattlePassUnlocked = false
+        return false
+    }
+
+    private func hasBattlePassEntitlement() async -> Bool {
         var unlocked = false
         for await result in Transaction.currentEntitlements {
             guard let transaction = try? checkVerified(result) else {
@@ -95,7 +126,7 @@ final class PurchaseManager: ObservableObject {
                 unlocked = true
             }
         }
-        isEveryoneBattlePassUnlocked = unlocked
+        return unlocked
     }
 
     private func listenForTransactions() -> Task<Void, Never> {
@@ -110,6 +141,9 @@ final class PurchaseManager: ObservableObject {
                 if transaction.productID == Self.everyoneBattlePassProductID {
                     await MainActor.run {
                         self.isEveryoneBattlePassUnlocked = true
+                        if self.isRestoringPurchases {
+                            self.statusMessage = AppText.t(ja: "購入を復元しました。", en: "Purchase restored.")
+                        }
                     }
                 }
                 await transaction.finish()

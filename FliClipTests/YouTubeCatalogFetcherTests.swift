@@ -75,6 +75,65 @@ final class YouTubeCatalogFetcherTests: XCTestCase {
         ])
     }
 
+    func testExtractContinuationTokensFromInitialData() throws {
+        let html = """
+        <script>
+        var ytInitialData = {
+          "contents": {
+            "continuationItemRenderer": {
+              "continuationEndpoint": {
+                "continuationCommand": {
+                  "token": "CONTINUATION_TOKEN_A"
+                }
+              }
+            }
+          }
+        };
+        </script>
+        """
+
+        XCTAssertEqual(fetcher.extractContinuationTokens(fromHTML: html), ["CONTINUATION_TOKEN_A"])
+    }
+
+    func testExtractVideoEntriesAndNextContinuationFromContinuationJSON() throws {
+        let json = """
+        {
+          "onResponseReceivedActions": [
+            {
+              "appendContinuationItemsAction": {
+                "continuationItems": [
+                  {
+                    "richItemRenderer": {
+                      "content": {
+                        "reelItemRenderer": {
+                          "videoId": "AAAAABBBBB3",
+                          "headline": { "simpleText": "Paged Short" }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "continuationItemRenderer": {
+                      "continuationEndpoint": {
+                        "continuationCommand": {
+                          "token": "CONTINUATION_TOKEN_B"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        XCTAssertEqual(fetcher.extractVideoEntries(fromJSONData: json), [
+            YouTubeCatalogEntry(id: "AAAAABBBBB3", title: "Paged Short")
+        ])
+        XCTAssertEqual(fetcher.extractContinuationTokens(fromJSONData: json), ["CONTINUATION_TOKEN_B"])
+    }
+
     func testExtractVideoIDsDeduplicatesAndFiltersInvalidValues() throws {
         let html = """
         <a href="/shorts/AAAAABBBBB1"></a>

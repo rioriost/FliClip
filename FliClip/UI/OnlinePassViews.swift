@@ -6,9 +6,10 @@ struct OnlineBattlePanel: View {
     @ObservedObject var gameCenter: GameCenterService
 
     var isSessionActive: Bool
+    var canStartOnlineGame: Bool
     var onInviteFriends: () -> Void
-    var onFindNearby: () -> Void
     var onBeginSession: () -> Void
+    var onStartOnlineGame: () -> Void
     var onEndSession: () -> Void
     var onShowPaywall: () -> Void
 
@@ -33,11 +34,11 @@ struct OnlineBattlePanel: View {
                     .frame(height: 38)
             }
             .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.softLilac))
-            .disabled(purchaseManager.isLoading)
+            .disabled(purchaseManager.isLoading || purchaseManager.isEveryoneBattlePassUnlocked)
 
             matchmakingControls
 
-            if gameCenter.activeMatch == nil && !isSessionActive {
+            if gameCenter.isDebugModeAvailable && gameCenter.activeMatch == nil && !isSessionActive {
                 Text(AppText.t(ja: "この端末: \(gameCenter.localPlayerDebugSummary)", en: "This device: \(gameCenter.localPlayerDebugSummary)"))
                     .font(.caption2.monospaced())
                     .foregroundStyle(FliClipTheme.ink.opacity(0.58))
@@ -50,7 +51,9 @@ struct OnlineBattlePanel: View {
                     .foregroundStyle(FliClipTheme.ink.opacity(0.54))
             }
 
-            debugControls
+            if gameCenter.isDebugModeAvailable {
+                debugControls
+            }
         }
         .padding(14)
         .background(FliClipTheme.cardSurface.opacity(0.70), in: RoundedRectangle(cornerRadius: 20))
@@ -58,7 +61,31 @@ struct OnlineBattlePanel: View {
 
     @ViewBuilder
     private var matchmakingControls: some View {
-        if isSessionActive || gameCenter.activeMatch != nil {
+        if isSessionActive, gameCenter.isHost {
+            HStack(spacing: 8) {
+                Button(action: onStartOnlineGame) {
+                    Label(AppText.t(ja: "対戦開始", en: "Start Game"), systemImage: "play.fill")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.74)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                }
+                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
+                .disabled(isStartOnlineGameDisabled)
+
+                Button(action: onEndSession) {
+                    Label(AppText.t(ja: "対戦終了", en: "End Session"), systemImage: "xmark.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.74)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 38)
+                }
+                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.softLilac))
+                .disabled(purchaseManager.isLoading)
+            }
+        } else if isSessionActive || gameCenter.activeMatch != nil {
             Button(action: sessionAction) {
                 Label(sessionTitle, systemImage: sessionIcon)
                     .font(.callout.weight(.semibold))
@@ -70,29 +97,16 @@ struct OnlineBattlePanel: View {
             .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
             .disabled(isSessionButtonDisabled)
         } else {
-            HStack(spacing: 8) {
-                Button(action: onInviteFriends) {
-                    Label(AppText.t(ja: "友だちを招待", en: "Invite Friends"), systemImage: "person.badge.plus")
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.74)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                }
-                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
-                .disabled(isMatchmakingDisabled)
-
-                Button(action: onFindNearby) {
-                    Label(AppText.t(ja: "近くの人と対戦", en: "Nearby Players"), systemImage: "dot.radiowaves.left.and.right")
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.68)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 38)
-                }
-                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.lemonSpark))
-                .disabled(isMatchmakingDisabled)
+            Button(action: onInviteFriends) {
+                Label(AppText.t(ja: "友だちを招待", en: "Invite Friends"), systemImage: "person.badge.plus")
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.74)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
             }
+            .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
+            .disabled(isMatchmakingDisabled)
         }
     }
 
@@ -128,9 +142,13 @@ struct OnlineBattlePanel: View {
             return !gameCenter.isHost
         }
         if gameCenter.activeMatch != nil {
-            return !gameCenter.canStartSession
+            return !gameCenter.canStartSession || !canStartOnlineGame
         }
         return false
+    }
+
+    private var isStartOnlineGameDisabled: Bool {
+        purchaseManager.isLoading || !purchaseManager.isEveryoneBattlePassUnlocked || !canStartOnlineGame
     }
 
     private func sessionAction() {
@@ -147,15 +165,15 @@ struct OnlineBattlePanel: View {
         }
         if isSessionActive {
             return gameCenter.isHost
-                ? AppText.t(ja: "設定を行ってゲーム開始できます。終了する場合は対戦終了を押してください。", en: "Configure the game and start it. Use End Session when finished.")
+                ? AppText.t(ja: "動画ソースを設定して対戦開始できます。終了する場合は対戦終了を押してください。", en: "Set video sources and start the next game. Use End Session when finished.")
                 : AppText.t(ja: "ホストが次のゲームを開始するまで待っています。", en: "Waiting for the host to start the next game.")
         }
         if gameCenter.activeMatch != nil {
             return gameCenter.isHost
-                ? AppText.t(ja: "友だちが揃ったら対戦開始してください。", en: "Start the session when everyone has joined.")
+                ? AppText.t(ja: "動画ソースを設定して、友だちが揃ったら対戦開始してください。", en: "Set video sources, then start when everyone has joined.")
                 : AppText.t(ja: "ホストが対戦開始するまで待っています。", en: "Waiting for the host to start the session.")
         }
-        return AppText.t(ja: "友だちはGame Center招待、近くの端末は近距離マッチングで探します。", en: "Invite Game Center friends, or search nearby devices with nearby matchmaking.")
+        return AppText.t(ja: "Game Centerの招待画面から友だちや近くのプレイヤーを選べます。", en: "Use the Game Center invite screen to pick friends or nearby players.")
     }
 
     private var debugControls: some View {

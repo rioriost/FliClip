@@ -108,6 +108,58 @@ final class OnlineMatchSecurityTests: XCTestCase {
         XCTAssertFalse(OnlineMatchMessage.cardSelected(selection).isValid(activeMatchID: "match", senderGamePlayerID: "host"))
     }
 
+    func testPlaybackFinishedRequiresSenderToMatchPlayer() {
+        let finished = OnlinePlaybackFinished(
+            id: "finished",
+            matchID: "match",
+            selectionID: "selection",
+            cardID: "card-a1",
+            playerGamePlayerID: "guest",
+            finishedAt: Date(timeIntervalSince1970: 2)
+        )
+
+        XCTAssertTrue(OnlineMatchMessage.playbackFinished(finished).isValid(activeMatchID: "match", senderGamePlayerID: "guest"))
+        XCTAssertFalse(OnlineMatchMessage.playbackFinished(finished).isValid(activeMatchID: "match", senderGamePlayerID: "host"))
+    }
+
+    func testStateAcknowledgementRequiresSenderToMatchPlayer() {
+        let acknowledgement = OnlineStateAcknowledgement(
+            id: "acknowledgement",
+            matchID: "match",
+            stateID: "resolution",
+            playerGamePlayerID: "guest",
+            acknowledgedAt: Date(timeIntervalSince1970: 2)
+        )
+
+        XCTAssertTrue(OnlineMatchMessage.stateAcknowledged(acknowledgement).isValid(activeMatchID: "match", senderGamePlayerID: "guest"))
+        XCTAssertFalse(OnlineMatchMessage.stateAcknowledged(acknowledgement).isValid(activeMatchID: "match", senderGamePlayerID: "host"))
+    }
+
+    func testSessionStartedRequiresHostSender() {
+        let sessionStarted = OnlineSessionStarted(
+            id: "session",
+            matchID: "match",
+            hostGamePlayerID: "host",
+            playerCount: 2,
+            startedAt: Date(timeIntervalSince1970: 2)
+        )
+
+        XCTAssertTrue(
+            OnlineMatchMessage.sessionStarted(sessionStarted).isValid(
+                activeMatchID: "match",
+                senderGamePlayerID: "host",
+                knownHostGamePlayerID: "host"
+            )
+        )
+        XCTAssertFalse(
+            OnlineMatchMessage.sessionStarted(sessionStarted).isValid(
+                activeMatchID: "match",
+                senderGamePlayerID: "guest",
+                knownHostGamePlayerID: "host"
+            )
+        )
+    }
+
     func testHostOnlyMessagesRequireKnownHostSender() {
         let snapshot = OnlineMatchSnapshot(
             id: "snapshot",

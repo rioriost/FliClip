@@ -64,10 +64,16 @@ struct ContentView: View {
     @State private var cpuStrength: CPUStrength = .normal
     @State private var clipDuration = 5.0
     @State private var activePlayback: PlaybackRequest?
+    @State private var playbackTimeoutTask: Task<Void, Never>?
+    @State private var playbackTimeoutRequestID: PlaybackRequest.ID?
+    @State private var dismissedPlaybackRequest: PlaybackRequest?
     @State private var activeOnlineMatchID: String?
     @State private var activeOnlineHostGamePlayerID: String?
+    @State private var processedOnlineSessionStartIDs: Set<String> = []
     @State private var processedOnlineSetupToken: String?
     @State private var processedOnlineSelectionIDs: Set<String> = []
+    @State private var processedOnlinePlaybackFinishIDs: Set<String> = []
+    @State private var processedOnlineStateAckIDs: Set<String> = []
     @State private var processedOnlineResolutionIDs: Set<String> = []
     @State private var processedOnlineMatchEndIDs: Set<String> = []
     @State private var processedOnlineDisconnectionIDs: Set<String> = []
@@ -76,6 +82,10 @@ struct ContentView: View {
     @State private var pendingOnlineSelections: [OnlineCardSelection] = []
     @State private var pendingOnlineTurnResolution: OnlineTurnResolution?
     @State private var pendingOnlineSnapshot: OnlineMatchSnapshot?
+    @State private var pendingOnlinePlaybackSelectionID: String?
+    @State private var pendingHostStateAckID: String?
+    @State private var onlinePlaybackFinishedBySelection: [String: Set<String>] = [:]
+    @State private var onlineStateAckedPlayersByStateID: [String: Set<String>] = [:]
     @State private var isOnlineSessionActive = false
     @State private var onlineSessionPlayerCount = 0
     @State private var isRunningCPUTurn = false
@@ -119,9 +129,12 @@ struct ContentView: View {
         .fullScreenCover(item: $activePlayback, onDismiss: playbackDidDismiss) { request in
             FullScreenPlaybackView(
                 request: request,
-                duration: request.isHistoryPlayback ? nil : clipDuration,
-                onClose: { activePlayback = nil }
+                onClose: closePlayback,
+                onPlaybackStarted: playbackDidStart
             )
+        }
+        .onChange(of: activePlayback?.id) { _ in
+            cancelPlaybackTimeout()
         }
         .sheet(isPresented: $isShowingOnlinePass) {
             OnlinePassSheet(purchaseManager: purchaseManager)
@@ -142,11 +155,29 @@ struct ContentView: View {
             didRequestGameCenterAuthentication = true
             gameCenter.authenticate()
         }
+        .onChange(of: gameCenter.receivedSessionStarted) { sessionStarted in
+            guard let sessionStarted else {
+                return
+            }
+            handleOnlineSessionStarted(sessionStarted)
+        }
         .onChange(of: gameCenter.receivedSetup) { setup in
             guard let setup else {
                 return
             }
             startOnlineGame(setup: setup)
+        }
+        .onChange(of: gameCenter.receivedPlaybackFinished) { finished in
+            guard let finished else {
+                return
+            }
+            handleOnlinePlaybackFinished(finished)
+        }
+        .onChange(of: gameCenter.receivedStateAcknowledgement) { acknowledgement in
+            guard let acknowledgement else {
+                return
+            }
+            handleOnlineStateAcknowledgement(acknowledgement)
         }
         .onChange(of: gameCenter.receivedCardSelection) { selection in
             guard let selection else {
@@ -203,8 +234,8 @@ struct ContentView: View {
             onAddYouTube: addYouTubeSources,
             onStart: startGame,
             onInviteOnlineFriends: inviteOnlineFriends,
-            onFindNearbyOnline: findNearbyOnlinePlayers,
             onBeginOnlineSession: beginOnlineSession,
+            onStartOnlineGame: startOnlineHostedGame,
             onEndOnlineSession: endOnlineSession,
             onShowOnlinePass: { isShowingOnlinePass = true },
             onPlayHistory: playHistoryEntry
@@ -222,13 +253,35 @@ struct ContentView: View {
             return
         }
         if let activeOnlineMatchID {
-            gameCenter.sendCardSelection(cardID: card.id, matchID: activeOnlineMatchID)
+            guard let selection = gameCenter.sendCardSelection(cardID: card.id, matchID: activeOnlineMatchID) else {
+                requestOnlineResync(reason: AppText.t(ja: "カード選択を送信できませんでした", en: "Could not send card selection"))
+                return
+            }
+            beginOnlinePlaybackGate(for: selection)
+            activePlayback = PlaybackRequest(source: source, onlineSelection: selection)
+        } else {
+            activePlayback = PlaybackRequest(source: source)
         }
-        activePlayback = PlaybackRequest(source: source)
     }
 
     private func playbackDidDismiss() {
+        cancelPlaybackTimeout()
+        let dismissedRequest = dismissedPlaybackRequest
+        dismissedPlaybackRequest = nil
+
+        guard let dismissedRequest else {
+            return
+        }
+
         if activeOnlineMatchID != nil {
+            if let selection = dismissedRequest.onlineSelection {
+                completeOnlinePlayback(selection)
+                guard isOnlinePlaybackComplete(selectionID: selection.id) else {
+                    gameCenter.setStatus(AppText.t(ja: "他のプレイヤーの動画再生完了を待っています。", en: "Waiting for other players to finish the video."))
+                    return
+                }
+                pendingOnlinePlaybackSelectionID = nil
+            }
             onlinePlaybackDidDismiss()
             return
         }
@@ -236,13 +289,67 @@ struct ContentView: View {
         if let resolution = engine.resolveTurnIfReady(), resolution.matched {
             awardFlight = AwardFlight(playerIndex: resolution.playerIndex)
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(820))
+                try? await Task.sleep(for: .milliseconds(1020))
                 awardFlight = nil
                 continueAfterPlayback()
             }
         } else {
             continueAfterPlayback()
         }
+    }
+
+    private func playbackDidStart(_ requestID: PlaybackRequest.ID) {
+        guard let request = activePlayback,
+              request.id == requestID,
+              !request.isHistoryPlayback else {
+            return
+        }
+
+        scheduleActivePlaybackTimeout(for: requestID)
+    }
+
+    private func closePlayback(_ requestID: PlaybackRequest.ID) {
+        guard let request = activePlayback,
+              request.id == requestID else {
+            return
+        }
+        dismissedPlaybackRequest = request
+        activePlayback = nil
+    }
+
+    private func scheduleActivePlaybackTimeout(for requestID: PlaybackRequest.ID) {
+        guard let request = activePlayback,
+              request.id == requestID,
+              !request.isHistoryPlayback else {
+            return
+        }
+        guard playbackTimeoutRequestID != requestID else {
+            return
+        }
+
+        cancelPlaybackTimeout()
+        playbackTimeoutRequestID = requestID
+        let timeout = clipDuration
+        playbackTimeoutTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(timeout))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled,
+                  let request = activePlayback,
+                  request.id == requestID else {
+                return
+            }
+            dismissedPlaybackRequest = request
+            activePlayback = nil
+        }
+    }
+
+    private func cancelPlaybackTimeout() {
+        playbackTimeoutTask?.cancel()
+        playbackTimeoutTask = nil
+        playbackTimeoutRequestID = nil
     }
 
     private func startGame() {
@@ -257,8 +364,11 @@ struct ContentView: View {
 
         activeOnlineMatchID = nil
         activeOnlineHostGamePlayerID = nil
+        processedOnlineSessionStartIDs.removeAll()
         processedOnlineSetupToken = nil
         processedOnlineSelectionIDs.removeAll()
+        processedOnlinePlaybackFinishIDs.removeAll()
+        processedOnlineStateAckIDs.removeAll()
         processedOnlineResolutionIDs.removeAll()
         processedOnlineMatchEndIDs.removeAll()
         processedOnlineDisconnectionIDs.removeAll()
@@ -267,6 +377,10 @@ struct ContentView: View {
         pendingOnlineSelections.removeAll()
         pendingOnlineTurnResolution = nil
         pendingOnlineSnapshot = nil
+        pendingOnlinePlaybackSelectionID = nil
+        pendingHostStateAckID = nil
+        onlinePlaybackFinishedBySelection.removeAll()
+        onlineStateAckedPlayersByStateID.removeAll()
         currentGameHistoryShareText = nil
 
         engine.start(
@@ -340,6 +454,11 @@ struct ContentView: View {
             return
         }
 
+        guard canStartOnlineHostedGame else {
+            setOnlineGameSourceStatus()
+            return
+        }
+
         guard let players = gameCenter.beginSession() else {
             return
         }
@@ -348,6 +467,7 @@ struct ContentView: View {
         onlineSessionPlayerCount = players.count
         includeCPU = false
         humanPlayerCount = max(2, min(4, players.count))
+        startOnlineHostedGame()
     }
 
     private func startOnlineHostedGame() {
@@ -356,8 +476,8 @@ struct ContentView: View {
             return
         }
 
-        guard onlineEligibleSourceCount == requiredVideoSourceCount else {
-            gameCenter.setStatus(AppText.t(ja: "みんなで対戦ではYouTubeソースを必要本数分設定してください。", en: "Online sessions require the full set of YouTube sources."))
+        guard canStartOnlineHostedGame else {
+            setOnlineGameSourceStatus()
             return
         }
 
@@ -368,6 +488,27 @@ struct ContentView: View {
         )
     }
 
+    private func setOnlineGameSourceStatus() {
+        gameCenter.setStatus(AppText.t(
+            ja: "みんなで対戦ではYouTubeソースを\(requiredVideoSourceCount)本設定してください。",
+            en: "Online sessions require \(requiredVideoSourceCount) YouTube sources."
+        ))
+    }
+
+    private func handleOnlineSessionStarted(_ sessionStarted: OnlineSessionStarted) {
+        guard processedOnlineSessionStartIDs.insert(sessionStarted.id).inserted,
+              sessionStarted.hostGamePlayerID != gameCenter.localGamePlayerID else {
+            return
+        }
+
+        activeOnlineHostGamePlayerID = sessionStarted.hostGamePlayerID
+        isOnlineSessionActive = true
+        onlineSessionPlayerCount = sessionStarted.playerCount
+        includeCPU = false
+        humanPlayerCount = max(2, min(4, sessionStarted.playerCount))
+        gameCenter.setStatus(AppText.t(ja: "ホストが対戦を開始しました。ゲーム設定を待っています。", en: "The host started the session. Waiting for game settings."))
+    }
+
     private func startOnlineGame(setup: OnlineMatchSetupPayload) {
         let setupToken = "\(setup.matchID)-\(setup.createdAt.timeIntervalSince1970)"
         guard processedOnlineSetupToken != setupToken else {
@@ -376,6 +517,8 @@ struct ContentView: View {
 
         processedOnlineSetupToken = setupToken
         processedOnlineSelectionIDs.removeAll()
+        processedOnlinePlaybackFinishIDs.removeAll()
+        processedOnlineStateAckIDs.removeAll()
         processedOnlineResolutionIDs.removeAll()
         processedOnlineMatchEndIDs.removeAll()
         processedOnlineDisconnectionIDs.removeAll()
@@ -384,6 +527,10 @@ struct ContentView: View {
         pendingOnlineSelections.removeAll()
         pendingOnlineTurnResolution = nil
         pendingOnlineSnapshot = nil
+        pendingOnlinePlaybackSelectionID = nil
+        pendingHostStateAckID = nil
+        onlinePlaybackFinishedBySelection.removeAll()
+        onlineStateAckedPlayersByStateID.removeAll()
         currentGameHistoryShareText = nil
         activeOnlineMatchID = setup.matchID
         activeOnlineHostGamePlayerID = setup.hostGamePlayerID
@@ -422,6 +569,8 @@ struct ContentView: View {
         guard activeOnlineMatchID != nil,
               activePlayback == nil,
               awardFlight == nil,
+              pendingOnlinePlaybackSelectionID == nil,
+              pendingHostStateAckID == nil,
               pendingOnlineTurnResolution == nil,
               engine.selectedCount < 2,
               !pendingOnlineSelections.isEmpty else {
@@ -437,7 +586,101 @@ struct ContentView: View {
             return
         }
 
-        activePlayback = PlaybackRequest(source: source)
+        beginOnlinePlaybackGate(for: selection)
+        activePlayback = PlaybackRequest(source: source, onlineSelection: selection)
+    }
+
+    private func beginOnlinePlaybackGate(for selection: OnlineCardSelection) {
+        pendingOnlinePlaybackSelectionID = selection.id
+        if onlinePlaybackFinishedBySelection[selection.id] == nil {
+            onlinePlaybackFinishedBySelection[selection.id] = []
+        }
+    }
+
+    private func completeOnlinePlayback(_ selection: OnlineCardSelection) {
+        gameCenter.sendPlaybackFinished(selection: selection)
+        if let localGamePlayerID = gameCenter.localGamePlayerID {
+            recordOnlinePlaybackFinished(selectionID: selection.id, playerGamePlayerID: localGamePlayerID)
+        }
+    }
+
+    private func handleOnlinePlaybackFinished(_ finished: OnlinePlaybackFinished) {
+        guard activeOnlineMatchID == finished.matchID,
+              processedOnlinePlaybackFinishIDs.insert(finished.id).inserted,
+              engine.containsCards(ids: [finished.cardID]) else {
+            return
+        }
+
+        recordOnlinePlaybackFinished(selectionID: finished.selectionID, playerGamePlayerID: finished.playerGamePlayerID)
+
+        guard pendingOnlinePlaybackSelectionID == finished.selectionID,
+              activePlayback == nil,
+              isOnlinePlaybackComplete(selectionID: finished.selectionID) else {
+            return
+        }
+
+        pendingOnlinePlaybackSelectionID = nil
+        onlinePlaybackDidDismiss()
+    }
+
+    private func recordOnlinePlaybackFinished(selectionID: String, playerGamePlayerID: String) {
+        onlinePlaybackFinishedBySelection[selectionID, default: []].insert(playerGamePlayerID)
+    }
+
+    private func isOnlinePlaybackComplete(selectionID: String) -> Bool {
+        let requiredPlayerIDs = Set(engine.players.compactMap { player in
+            player.isConnected ? player.gamePlayerID : nil
+        })
+        guard !requiredPlayerIDs.isEmpty else {
+            return false
+        }
+        return onlinePlaybackFinishedBySelection[selectionID, default: []].isSuperset(of: requiredPlayerIDs)
+    }
+
+    private func beginHostStateAckGate(for stateID: String) {
+        guard isOnlineHost else {
+            return
+        }
+
+        pendingHostStateAckID = stateID
+        onlineStateAckedPlayersByStateID[stateID] = []
+        if let localGamePlayerID = gameCenter.localGamePlayerID {
+            recordOnlineStateAcknowledgement(stateID: stateID, playerGamePlayerID: localGamePlayerID)
+        }
+    }
+
+    private func handleOnlineStateAcknowledgement(_ acknowledgement: OnlineStateAcknowledgement) {
+        guard activeOnlineMatchID == acknowledgement.matchID,
+              processedOnlineStateAckIDs.insert(acknowledgement.id).inserted else {
+            return
+        }
+
+        recordOnlineStateAcknowledgement(
+            stateID: acknowledgement.stateID,
+            playerGamePlayerID: acknowledgement.playerGamePlayerID
+        )
+
+        guard pendingHostStateAckID == acknowledgement.stateID,
+              isOnlineStateAcknowledged(stateID: acknowledgement.stateID) else {
+            return
+        }
+
+        pendingHostStateAckID = nil
+        continueAfterPlayback()
+    }
+
+    private func recordOnlineStateAcknowledgement(stateID: String, playerGamePlayerID: String) {
+        onlineStateAckedPlayersByStateID[stateID, default: []].insert(playerGamePlayerID)
+    }
+
+    private func isOnlineStateAcknowledged(stateID: String) -> Bool {
+        let requiredPlayerIDs = Set(engine.players.compactMap { player in
+            player.isConnected ? player.gamePlayerID : nil
+        })
+        guard !requiredPlayerIDs.isEmpty else {
+            return false
+        }
+        return onlineStateAckedPlayersByStateID[stateID, default: []].isSuperset(of: requiredPlayerIDs)
     }
 
     private func onlinePlaybackDidDismiss() {
@@ -479,6 +722,9 @@ struct ContentView: View {
             isGameComplete: engine.isGameComplete,
             resolvedAt: Date()
         )
+        if !onlineResolution.isGameComplete {
+            beginHostStateAckGate(for: onlineResolution.id)
+        }
         gameCenter.sendTurnResolution(onlineResolution)
         sendOnlineSnapshotIfHost()
         finishResolvedTurn(resolution)
@@ -496,7 +742,7 @@ struct ContentView: View {
             return
         }
 
-        if activePlayback != nil {
+        if activePlayback != nil || pendingOnlinePlaybackSelectionID != nil {
             pendingOnlineTurnResolution = resolution
             return
         }
@@ -508,6 +754,9 @@ struct ContentView: View {
         pendingOnlineTurnResolution = nil
         guard let resolvedTurn = engine.applyOnlineTurnResolution(resolution) else {
             return
+        }
+        if !isOnlineHost {
+            gameCenter.sendStateAcknowledgement(matchID: resolution.matchID, stateID: resolution.id)
         }
         finishResolvedTurn(resolvedTurn)
     }
@@ -560,6 +809,11 @@ struct ContentView: View {
             return
         }
 
+        if let pendingHostStateAckID,
+           isOnlineStateAcknowledged(stateID: pendingHostStateAckID) {
+            self.pendingHostStateAckID = nil
+        }
+
         continueAfterPlayback()
     }
 
@@ -571,7 +825,7 @@ struct ContentView: View {
             return
         }
 
-        if activePlayback != nil || awardFlight != nil {
+        if activePlayback != nil || awardFlight != nil || pendingOnlinePlaybackSelectionID != nil {
             pendingOnlineSnapshot = snapshot
             return
         }
@@ -581,10 +835,29 @@ struct ContentView: View {
 
     private func applyOnlineSnapshot(_ snapshot: OnlineMatchSnapshot) {
         pendingOnlineSnapshot = nil
+        guard snapshotPreservesCurrentSelection(snapshot) else {
+            continueAfterPlayback()
+            return
+        }
+
         pendingOnlineSelections.removeAll()
         pendingOnlineTurnResolution = nil
+        pendingOnlinePlaybackSelectionID = nil
+        onlinePlaybackFinishedBySelection.removeAll()
         engine.applyOnlineSnapshot(snapshot)
         continueAfterPlayback()
+    }
+
+    private func snapshotPreservesCurrentSelection(_ snapshot: OnlineMatchSnapshot) -> Bool {
+        let selectedIDs = engine.selectedIDs
+        guard !selectedIDs.isEmpty else {
+            return true
+        }
+
+        let statesByCardID = Dictionary(uniqueKeysWithValues: snapshot.cards.map { ($0.cardID, $0.state) })
+        return selectedIDs.allSatisfy { cardID in
+            statesByCardID[cardID] == .selected
+        }
     }
 
     private func handleOnlineResyncRequest(_ request: OnlineResyncRequest) {
@@ -603,7 +876,7 @@ struct ContentView: View {
         if resolution.matched {
             awardFlight = AwardFlight(playerIndex: resolution.playerIndex)
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(820))
+                try? await Task.sleep(for: .milliseconds(1020))
                 awardFlight = nil
                 continueAfterPlayback()
             }
@@ -614,6 +887,9 @@ struct ContentView: View {
 
     private func continueAfterPlayback() {
         if activeOnlineMatchID != nil {
+            guard pendingHostStateAckID == nil else {
+                return
+            }
             if let pendingOnlineSnapshot {
                 applyOnlineSnapshot(pendingOnlineSnapshot)
                 return
@@ -656,8 +932,11 @@ struct ContentView: View {
     private func clearOnlineState() {
         activeOnlineMatchID = nil
         activeOnlineHostGamePlayerID = nil
+        processedOnlineSessionStartIDs.removeAll()
         pendingOnlineSelections.removeAll()
         processedOnlineSelectionIDs.removeAll()
+        processedOnlinePlaybackFinishIDs.removeAll()
+        processedOnlineStateAckIDs.removeAll()
         processedOnlineResolutionIDs.removeAll()
         processedOnlineMatchEndIDs.removeAll()
         processedOnlineDisconnectionIDs.removeAll()
@@ -665,6 +944,10 @@ struct ContentView: View {
         processedOnlineResyncRequestIDs.removeAll()
         pendingOnlineTurnResolution = nil
         pendingOnlineSnapshot = nil
+        pendingOnlinePlaybackSelectionID = nil
+        pendingHostStateAckID = nil
+        onlinePlaybackFinishedBySelection.removeAll()
+        onlineStateAckedPlayersByStateID.removeAll()
     }
 
     private func endOnlineSession() {
@@ -703,9 +986,13 @@ struct ContentView: View {
 
     private var isGameInputDisabled: Bool {
         if activeOnlineMatchID != nil {
-            return activePlayback != nil || !isLocalOnlineTurn
+            return activePlayback != nil
+                || awardFlight != nil
+                || pendingOnlinePlaybackSelectionID != nil
+                || pendingHostStateAckID != nil
+                || !isLocalOnlineTurn
         }
-        return engine.currentPlayer.isCPU || activePlayback != nil
+        return engine.currentPlayer.isCPU || activePlayback != nil || awardFlight != nil
     }
 
     private var isLocalOnlineTurn: Bool {
@@ -779,6 +1066,12 @@ struct ContentView: View {
         if activePlayback != nil {
             return AppText.t(ja: "動画再生中", en: "Playing video")
         }
+        if pendingOnlinePlaybackSelectionID != nil {
+            return AppText.t(ja: "動画再生の同期待ち", en: "Waiting for video sync")
+        }
+        if pendingHostStateAckID != nil {
+            return AppText.t(ja: "参加者の同期完了待ち", en: "Waiting for players to sync")
+        }
         if pendingOnlineTurnResolution != nil {
             return AppText.t(ja: "ホストの結果を同期中", en: "Syncing host result")
         }
@@ -807,6 +1100,10 @@ struct ContentView: View {
             }
             return false
         }.count
+    }
+
+    private var canStartOnlineHostedGame: Bool {
+        library.sources.count == requiredVideoSourceCount && onlineEligibleSourceCount == requiredVideoSourceCount
     }
 }
 
@@ -896,8 +1193,8 @@ private struct HomeView: View {
     var onAddYouTube: () -> Void
     var onStart: () -> Void
     var onInviteOnlineFriends: () -> Void
-    var onFindNearbyOnline: () -> Void
     var onBeginOnlineSession: () -> Void
+    var onStartOnlineGame: () -> Void
     var onEndOnlineSession: () -> Void
     var onShowOnlinePass: () -> Void
     var onPlayHistory: (QuestionHistoryEntry) -> Void
@@ -911,7 +1208,8 @@ private struct HomeView: View {
                     includeCPU: $includeCPU,
                     cpuStrength: $cpuStrength,
                     clipDuration: $clipDuration,
-                    isOpponentLocked: isOnlineSessionActive
+                    isOpponentLocked: isOnlineSessionActive,
+                    isConfigurationLocked: isConfigurationLocked
                 )
 
                 SourceComposerView(
@@ -921,7 +1219,8 @@ private struct HomeView: View {
                     youtubeImportStatus: library.youtubeImportStatus,
                     localImportStatus: library.localImportStatus,
                     onAddYouTube: onAddYouTube,
-                    selectedPhotoItems: $selectedPhotoItems
+                    selectedPhotoItems: $selectedPhotoItems,
+                    isDisabled: isConfigurationLocked
                 )
 
                 Button(action: onStart) {
@@ -937,9 +1236,10 @@ private struct HomeView: View {
                     purchaseManager: purchaseManager,
                     gameCenter: gameCenter,
                     isSessionActive: isOnlineSessionActive,
+                    canStartOnlineGame: canStartOnlineGame,
                     onInviteFriends: onInviteOnlineFriends,
-                    onFindNearby: onFindNearbyOnline,
                     onBeginSession: onBeginOnlineSession,
+                    onStartOnlineGame: onStartOnlineGame,
                     onEndSession: onEndOnlineSession,
                     onShowPaywall: onShowOnlinePass
                 )
@@ -966,13 +1266,18 @@ private struct HomeView: View {
     }
 
     private var isStartButtonDisabled: Bool {
-        if gameCenter.activeMatch != nil && !isOnlineSessionActive {
+        if gameCenter.activeMatch != nil || isOnlineSessionActive {
             return true
         }
-        if isOnlineSessionActive {
-            return !gameCenter.isHost || library.sources.count != cardCount / 2 || onlineEligibleSourceCount != cardCount / 2
-        }
         return library.sources.count != cardCount / 2
+    }
+
+    private var isConfigurationLocked: Bool {
+        isOnlineSessionActive && !gameCenter.isHost
+    }
+
+    private var canStartOnlineGame: Bool {
+        library.sources.count == cardCount / 2 && onlineEligibleSourceCount == cardCount / 2
     }
 }
 
@@ -1147,6 +1452,7 @@ private struct SourceComposerView: View {
     var localImportStatus: String?
     var onAddYouTube: () -> Void
     @Binding var selectedPhotoItems: [PhotosPickerItem]
+    var isDisabled = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1166,6 +1472,7 @@ private struct SourceComposerView: View {
                 .foregroundStyle(FliClipTheme.ink)
                 .background(FliClipTheme.cardSurface, in: RoundedRectangle(cornerRadius: 12))
                 .submitLabel(.done)
+                .disabled(isDisabled)
 
             HStack(spacing: 8) {
                 Button(action: onAddYouTube) {
@@ -1180,13 +1487,14 @@ private struct SourceComposerView: View {
                     }
                 }
                 .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.brandPink))
-                .disabled(isImportingYouTube || youtubeInput.trimmedForFliClip.isEmpty)
+                .disabled(isDisabled || isImportingYouTube || youtubeInput.trimmedForFliClip.isEmpty)
 
                 PhotosPicker(selection: $selectedPhotoItems, matching: .videos) {
                     SourceActionLabel(title: AppText.t(ja: "写真", en: "Photos"), systemImage: "photo.on.rectangle")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
+                .disabled(isDisabled)
             }
 
             if let youtubeImportStatus {
@@ -1230,6 +1538,7 @@ private struct GameControlsView: View {
     @Binding var cpuStrength: CPUStrength
     @Binding var clipDuration: Double
     var isOpponentLocked: Bool
+    var isConfigurationLocked: Bool
 
     var body: some View {
         VStack(spacing: 12) {
@@ -1247,7 +1556,7 @@ private struct GameControlsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .disabled(isOpponentLocked)
+                .disabled(isConfigurationLocked)
             }
 
             SettingsRow(title: AppText.t(ja: "対戦相手", en: "Rivals")) {
@@ -1257,6 +1566,7 @@ private struct GameControlsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .disabled(isOpponentLocked)
             }
 
             if includeCPU {
@@ -1267,6 +1577,7 @@ private struct GameControlsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .disabled(isConfigurationLocked)
                 }
             }
 
@@ -1277,6 +1588,7 @@ private struct GameControlsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .disabled(isConfigurationLocked)
             }
         }
         .padding(14)

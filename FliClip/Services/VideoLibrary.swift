@@ -135,10 +135,18 @@ struct YouTubeCatalogEntry: Hashable {
     let title: String
 }
 
+private struct ContinuationClient {
+    let apiKey: String
+    let clientName: String
+    let clientVersion: String
+}
+
 struct YouTubeCatalogFetcher {
     private static let maxInputCharacters = 2_000
     private static let maxInputLines = 48
     private static let maxTitleCharacters = 160
+    private static let maxContinuationPages = 10
+    private static let maxCatalogEntries = 500
 
     func shouldReplaceSources(for input: String) -> Bool {
         guard let lines = try? sanitizedInputLines(from: input) else {
@@ -169,6 +177,13 @@ struct YouTubeCatalogFetcher {
 
             let html = try await fetchHTML(from: url)
             entries.append(contentsOf: extractVideoEntries(fromHTML: html, sourceURL: url))
+            if isListInput(line) {
+                entries.append(contentsOf: try await fetchContinuationVideoEntries(
+                    fromHTML: html,
+                    sourceURL: url,
+                    existingEntries: entries
+                ))
+            }
         }
 
         return uniqueVideoEntries(entries)
@@ -218,6 +233,91 @@ struct YouTubeCatalogFetcher {
         }
 
         return String(decoding: data, as: UTF8.self)
+    }
+
+    private func fetchContinuationVideoEntries(
+        fromHTML html: String,
+        sourceURL: URL,
+        existingEntries: [YouTubeCatalogEntry]
+    ) async throws -> [YouTubeCatalogEntry] {
+        guard let client = extractContinuationClient(fromHTML: html) else {
+            return []
+        }
+
+        var entries = existingEntries
+        var additionalEntries: [YouTubeCatalogEntry] = []
+        var seenTokens: Set<String> = []
+        var pendingTokens = extractContinuationTokens(fromHTML: html)
+        var fetchedPageCount = 0
+
+        while !pendingTokens.isEmpty,
+              fetchedPageCount < Self.maxContinuationPages,
+              entries.count < Self.maxCatalogEntries {
+            let token = pendingTokens.removeFirst()
+            guard seenTokens.insert(token).inserted else {
+                continue
+            }
+
+            let data = try await fetchContinuationData(
+                token: token,
+                client: client,
+                sourceURL: sourceURL
+            )
+            fetchedPageCount += 1
+
+            let pageEntries = extractVideoEntries(fromJSONData: data)
+            for entry in pageEntries where !entries.contains(where: { $0.id == entry.id }) {
+                entries.append(entry)
+                additionalEntries.append(entry)
+                if entries.count >= Self.maxCatalogEntries {
+                    break
+                }
+            }
+
+            for nextToken in extractContinuationTokens(fromJSONData: data) where !seenTokens.contains(nextToken) {
+                pendingTokens.append(nextToken)
+            }
+        }
+
+        return additionalEntries
+    }
+
+    private func fetchContinuationData(
+        token: String,
+        client: ContinuationClient,
+        sourceURL: URL
+    ) async throws -> Data {
+        var components = URLComponents(string: "https://www.youtube.com/youtubei/v1/browse")
+        components?.queryItems = [URLQueryItem(name: "key", value: client.apiKey)]
+        guard let url = components?.url else {
+            throw URLError(.badURL)
+        }
+
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": client.clientName,
+                    "clientVersion": client.clientVersion
+                ]
+            ],
+            "continuation": token
+        ]
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.setValue("Mozilla/5.0 FliClip/0.1", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
+        request.setValue(sourceURL.absoluteString, forHTTPHeaderField: "Referer")
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let httpResponse = response as? HTTPURLResponse,
+           !(200..<300).contains(httpResponse.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        return data
     }
 
     func extractDirectVideoID(from rawValue: String) -> String? {
@@ -367,6 +467,45 @@ struct YouTubeCatalogFetcher {
         }
     }
 
+    func extractVideoEntries(fromJSONData data: Data) -> [YouTubeCatalogEntry] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+
+        var titlesByID: [String: String] = [:]
+        var ids: [String] = []
+        collectVideoTitles(from: json, into: &titlesByID)
+        collectVideoIDs(from: json, into: &ids)
+
+        return uniqueVideoIDs(ids).compactMap { id in
+            guard let title = titlesByID[id] else {
+                return nil
+            }
+            return YouTubeCatalogEntry(id: id, title: title)
+        }
+    }
+
+    func extractContinuationTokens(fromHTML html: String) -> [String] {
+        guard let initialData = extractInitialData(fromHTML: html),
+              let json = try? JSONSerialization.jsonObject(with: initialData) else {
+            return []
+        }
+        return extractContinuationTokens(fromJSONObject: json)
+    }
+
+    func extractContinuationTokens(fromJSONData data: Data) -> [String] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) else {
+            return []
+        }
+        return extractContinuationTokens(fromJSONObject: json)
+    }
+
+    private func extractContinuationTokens(fromJSONObject json: Any) -> [String] {
+        var tokens: [String] = []
+        collectContinuationTokens(from: json, into: &tokens)
+        return uniqueSafeStrings(tokens)
+    }
+
     private func extractTitleMap(fromHTML html: String) -> [String: String] {
         guard let initialData = extractInitialData(fromHTML: html),
               let json = try? JSONSerialization.jsonObject(with: initialData) else {
@@ -449,6 +588,77 @@ struct YouTubeCatalogFetcher {
                 collectVideoTitles(from: child, into: &titlesByID)
             }
         }
+    }
+
+    private func collectVideoIDs(from value: Any, into ids: inout [String]) {
+        if let dictionary = value as? [String: Any] {
+            if let videoID = dictionary["videoId"] as? String,
+               isValidVideoID(videoID) {
+                ids.append(videoID)
+            }
+
+            for child in dictionary.values {
+                collectVideoIDs(from: child, into: &ids)
+            }
+        } else if let array = value as? [Any] {
+            for child in array {
+                collectVideoIDs(from: child, into: &ids)
+            }
+        }
+    }
+
+    private func collectContinuationTokens(from value: Any, into tokens: inout [String]) {
+        if let dictionary = value as? [String: Any] {
+            if let continuationCommand = dictionary["continuationCommand"] as? [String: Any],
+               let token = continuationCommand["token"] as? String {
+                tokens.append(token)
+            }
+
+            for key in ["nextContinuationData", "reloadContinuationData"] {
+                if let continuationData = dictionary[key] as? [String: Any],
+                   let token = continuationData["continuation"] as? String {
+                    tokens.append(token)
+                }
+            }
+
+            for child in dictionary.values {
+                collectContinuationTokens(from: child, into: &tokens)
+            }
+        } else if let array = value as? [Any] {
+            for child in array {
+                collectContinuationTokens(from: child, into: &tokens)
+            }
+        }
+    }
+
+    private func extractContinuationClient(fromHTML html: String) -> ContinuationClient? {
+        guard let apiKey = firstRawCapturedString(
+            in: html,
+            pattern: #""INNERTUBE_API_KEY"\s*:\s*"([^"]+)""#
+        ) ?? firstRawCapturedString(
+            in: html,
+            pattern: #""innertubeApiKey"\s*:\s*"([^"]+)""#
+        ),
+              let clientVersion = firstRawCapturedString(
+                in: html,
+                pattern: #""INNERTUBE_CONTEXT_CLIENT_VERSION"\s*:\s*"([^"]+)""#
+              ) ?? firstRawCapturedString(
+                in: html,
+                pattern: #""clientVersion"\s*:\s*"([^"]+)""#
+              ) else {
+            return nil
+        }
+
+        let clientName = firstRawCapturedString(
+            in: html,
+            pattern: #""INNERTUBE_CLIENT_NAME"\s*:\s*"([^"]+)""#
+        ) ?? "WEB"
+
+        return ContinuationClient(
+            apiKey: apiKey,
+            clientName: clientName,
+            clientVersion: clientVersion
+        )
     }
 
     private func firstVideoID(in value: Any) -> String? {
@@ -562,6 +772,13 @@ struct YouTubeCatalogFetcher {
     }
 
     private func firstCapturedString(in text: String, pattern: String) -> String? {
+        guard let value = firstRawCapturedString(in: text, pattern: pattern) else {
+            return nil
+        }
+        return cleanTitle(value)
+    }
+
+    private func firstRawCapturedString(in text: String, pattern: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: pattern) else {
             return nil
         }
@@ -573,7 +790,7 @@ struct YouTubeCatalogFetcher {
             return nil
         }
 
-        return cleanTitle(String(text[matchRange]))
+        return String(text[matchRange])
     }
 
     private func uniqueVideoIDs(_ ids: [String]) -> [String] {
@@ -599,6 +816,20 @@ struct YouTubeCatalogFetcher {
         }
 
         return orderedIDs.compactMap { entriesByID[$0] }
+    }
+
+    private func uniqueSafeStrings(_ values: [String]) -> [String] {
+        var seen: Set<String> = []
+        return values.filter { value in
+            guard !value.isEmpty,
+                  value.count <= 8_000,
+                  !containsUnsafeControlCharacters(value),
+                  !seen.contains(value) else {
+                return false
+            }
+            seen.insert(value)
+            return true
+        }
     }
 
     private func cleanTitle(_ rawValue: String) -> String? {

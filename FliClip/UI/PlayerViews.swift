@@ -8,14 +8,13 @@ struct PlaybackRequest: Identifiable {
     let id = UUID()
     let source: VideoSource
     var isHistoryPlayback = false
+    var onlineSelection: OnlineCardSelection?
 }
 
 struct FullScreenPlaybackView: View {
     var request: PlaybackRequest
-    var duration: TimeInterval?
-    var onClose: () -> Void
-
-    @State private var hasScheduledClose = false
+    var onClose: (PlaybackRequest.ID) -> Void
+    var onPlaybackStarted: (PlaybackRequest.ID) -> Void
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -24,7 +23,7 @@ struct FullScreenPlaybackView: View {
                 .background(Color.black)
 
             Button {
-                onClose()
+                onClose(request.id)
             } label: {
                 ZStack {
                     Color.black.opacity(0.02)
@@ -48,26 +47,19 @@ struct FullScreenPlaybackView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .ignoresSafeArea()
-        .task {
-            guard !hasScheduledClose else {
-                return
-            }
-            guard let duration else {
-                return
-            }
-            hasScheduledClose = true
-            try? await Task.sleep(for: .seconds(duration))
-            onClose()
-        }
     }
 
     @ViewBuilder
     private var player: some View {
         switch request.source {
         case let .youtube(id, _):
-            YouTubePlayerView(videoID: id, allowsControls: request.isHistoryPlayback)
+            YouTubePlayerView(videoID: id, allowsControls: request.isHistoryPlayback) {
+                onPlaybackStarted(request.id)
+            }
         case .photos, .file:
-            LocalVideoPlayerView(source: request.source)
+            LocalVideoPlayerView(source: request.source) {
+                onPlaybackStarted(request.id)
+            }
         }
     }
 }
@@ -75,11 +67,17 @@ struct FullScreenPlaybackView: View {
 struct YouTubePlayerView: UIViewRepresentable {
     let videoID: String
     var allowsControls = false
+    var onPlaybackStarted: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPlaybackStarted: onPlaybackStarted)
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.userContentController.add(context.coordinator, name: "fliClipPlayback")
         if #available(iOS 14.0, *) {
             configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         }
@@ -95,16 +93,22 @@ struct YouTubePlayerView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: ()) {
-        uiView.evaluateJavaScript("document.getElementById('player')?.contentWindow?.postMessage('{\"event\":\"command\",\"func\":\"stopVideo\",\"args\":\"\"}', 'https://www.youtube.com');")
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.evaluateJavaScript("if (window.player && window.player.stopVideo) { window.player.stopVideo(); }")
         uiView.stopLoading()
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "fliClipPlayback")
     }
 
     private static let embedOrigin = "https://st.rio.fliclip"
 
     private var html: String {
         let escapedID = escapedAttribute(videoID)
-        let encodedOrigin = Self.embedOrigin.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? Self.embedOrigin
+        let escapedJSID = escapedJavaScriptString(videoID)
+        let escapedOrigin = escapedJavaScriptString(Self.embedOrigin)
+        let controls = allowsControls ? 1 : 0
+        let disableKeyboard = allowsControls ? 0 : 1
+        let fullscreen = allowsControls ? 1 : 0
+        let shouldHideCaptions = allowsControls ? "false" : "true"
 
         return """
         <!doctype html>
@@ -118,35 +122,62 @@ struct YouTubePlayerView: UIViewRepresentable {
           </style>
         </head>
         <body>
-          <iframe
-            id="player"
-            src="https://www.youtube.com/embed/\(escapedID)?autoplay=1&playsinline=1&controls=\(allowsControls ? 1 : 0)&disablekb=\(allowsControls ? 0 : 1)&fs=\(allowsControls ? 1 : 0)&rel=0&iv_load_policy=3&cc_load_policy=0&modestbranding=1&start=0&enablejsapi=1&origin=\(encodedOrigin)&widget_referrer=\(encodedOrigin)"
-            title=""
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            referrerpolicy="strict-origin-when-cross-origin"
-            allowfullscreen>
-          </iframe>
+          <div id="player" data-video-id="\(escapedID)"></div>
+          <script src="https://www.youtube.com/iframe_api"></script>
           <script>
-            function postCommand(func, args) {
-              var player = document.getElementById('player');
-              player.contentWindow.postMessage(JSON.stringify({
-                event: 'command',
-                func: func,
-                args: args || []
-              }), 'https://www.youtube.com');
-            }
-            function applyGamePlaybackPrivacy() {
-              postCommand('unloadModule', ['captions']);
-              postCommand('setOption', ['captions', 'track', {}]);
-              postCommand('playVideo', []);
-            }
-            window.addEventListener('load', function() {
-              if (\(allowsControls ? "false" : "true")) {
-                applyGamePlaybackPrivacy();
-                setTimeout(applyGamePlaybackPrivacy, 500);
-                setTimeout(applyGamePlaybackPrivacy, 1200);
+            var player;
+            var didNotifyPlaybackStarted = false;
+
+            function notifyPlaybackStarted() {
+              if (didNotifyPlaybackStarted) { return; }
+              didNotifyPlaybackStarted = true;
+              if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fliClipPlayback) {
+                window.webkit.messageHandlers.fliClipPlayback.postMessage('started');
               }
-            });
+            }
+
+            function applyGamePlaybackPrivacy() {
+              if (!player) { return; }
+              try { player.unloadModule('captions'); } catch (e) {}
+              try { player.setOption('captions', 'track', {}); } catch (e) {}
+              try { player.playVideo(); } catch (e) {}
+            }
+
+            function onYouTubeIframeAPIReady() {
+              player = new YT.Player('player', {
+                videoId: '\(escapedJSID)',
+                playerVars: {
+                  autoplay: 1,
+                  playsinline: 1,
+                  controls: \(controls),
+                  disablekb: \(disableKeyboard),
+                  fs: \(fullscreen),
+                  rel: 0,
+                  iv_load_policy: 3,
+                  cc_load_policy: 0,
+                  modestbranding: 1,
+                  start: 0,
+                  origin: '\(escapedOrigin)',
+                  widget_referrer: '\(escapedOrigin)'
+                },
+                events: {
+                  onReady: function(event) {
+                    if (\(shouldHideCaptions)) {
+                      applyGamePlaybackPrivacy();
+                      setTimeout(applyGamePlaybackPrivacy, 500);
+                      setTimeout(applyGamePlaybackPrivacy, 1200);
+                    } else {
+                      try { event.target.playVideo(); } catch (e) {}
+                    }
+                  },
+                  onStateChange: function(event) {
+                    if (event.data === YT.PlayerState.PLAYING) {
+                      notifyPlaybackStarted();
+                    }
+                  }
+                }
+              });
+            }
           </script>
         </body>
         </html>
@@ -162,14 +193,44 @@ struct YouTubePlayerView: UIViewRepresentable {
             .replacingOccurrences(of: "\n", with: "")
             .replacingOccurrences(of: "\r", with: "")
     }
+
+    private func escapedJavaScriptString(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\r", with: "")
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        private let onPlaybackStarted: () -> Void
+        private var didNotifyPlaybackStarted = false
+
+        init(onPlaybackStarted: @escaping () -> Void) {
+            self.onPlaybackStarted = onPlaybackStarted
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "fliClipPlayback",
+                  !didNotifyPlaybackStarted else {
+                return
+            }
+            didNotifyPlaybackStarted = true
+            DispatchQueue.main.async {
+                self.onPlaybackStarted()
+            }
+        }
+    }
 }
 
 struct LocalVideoPlayerView: View {
     let source: VideoSource
+    var onPlaybackStarted: () -> Void = {}
 
     @State private var player: AVPlayer?
     @State private var errorMessage: String?
     @State private var scopedURL: URL?
+    @State private var didNotifyPlaybackStarted = false
 
     var body: some View {
         Group {
@@ -178,6 +239,7 @@ struct LocalVideoPlayerView: View {
                     .onAppear {
                         player.seek(to: .zero)
                         player.play()
+                        notifyPlaybackStarted()
                     }
                     .onDisappear {
                         player.pause()
@@ -228,6 +290,14 @@ struct LocalVideoPlayerView: View {
         case .youtube:
             break
         }
+    }
+
+    private func notifyPlaybackStarted() {
+        guard !didNotifyPlaybackStarted else {
+            return
+        }
+        didNotifyPlaybackStarted = true
+        onPlaybackStarted()
     }
 
     private func requestAsset(localIdentifier: String) async -> AVAsset? {

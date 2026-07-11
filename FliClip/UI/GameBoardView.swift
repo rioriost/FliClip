@@ -185,6 +185,31 @@ private struct PlayerCornerLayer: View {
     }
 }
 
+private enum PlayerCornerLayout {
+    static let horizontalPadding: CGFloat = 10
+    static let topPaddingOffset: CGFloat = 58
+    static let bottomPaddingOffset: CGFloat = 14
+    static let iconSize: CGFloat = 58
+    static let estimatedBadgeHeight: CGFloat = 84
+
+    static func pictogramCenter(for index: Int, in size: CGSize, safeAreaInsets: EdgeInsets) -> CGPoint {
+        let iconCenterX = horizontalPadding + iconSize / 2
+        let topIconCenterY = safeAreaInsets.top + topPaddingOffset + iconSize / 2
+        let bottomIconCenterY = size.height - safeAreaInsets.bottom - bottomPaddingOffset - estimatedBadgeHeight + iconSize / 2
+
+        switch index {
+        case 0:
+            return CGPoint(x: iconCenterX, y: topIconCenterY)
+        case 1:
+            return CGPoint(x: size.width - iconCenterX, y: topIconCenterY)
+        case 2:
+            return CGPoint(x: iconCenterX, y: bottomIconCenterY)
+        default:
+            return CGPoint(x: size.width - iconCenterX, y: bottomIconCenterY)
+        }
+    }
+}
+
 private struct PlayerCornerBadge: View {
     var player: Player
     var index: Int
@@ -451,18 +476,18 @@ private struct AwardFlightOverlay: View {
                 FlyingAwardCard(
                     number: cardIndex + 1,
                     start: startPosition(in: proxy.size, cardIndex: cardIndex),
-                    target: targetPosition(in: proxy.size, cardIndex: cardIndex),
+                    target: targetPosition(in: proxy, cardIndex: cardIndex),
                     animated: animated,
                     faded: faded
                 )
-                .animation(.spring(response: 0.62, dampingFraction: 0.74).delay(Double(cardIndex) * 0.08), value: animated)
+                .animation(.spring(response: 0.78, dampingFraction: 0.78).delay(Double(cardIndex) * 0.08), value: animated)
             }
             .onAppear {
                 FliClipChimePlayer.shared.play()
-                withAnimation(.spring(response: 0.58, dampingFraction: 0.72)) {
+                withAnimation(.spring(response: 0.74, dampingFraction: 0.76)) {
                     animated = true
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.64) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.82) {
                     withAnimation(.easeOut(duration: 0.22)) {
                         faded = true
                     }
@@ -479,22 +504,13 @@ private struct AwardFlightOverlay: View {
         )
     }
 
-    private func targetPosition(in size: CGSize, cardIndex: Int) -> CGPoint {
-        let insetX: CGFloat = 56
-        let topY: CGFloat = 132
-        let bottomY = max(topY, size.height - 78)
-        let offset = cardIndex == 0 ? CGPoint(x: -14, y: -8) : CGPoint(x: 14, y: 8)
-        let base: CGPoint
-        switch playerIndex {
-        case 0:
-            base = CGPoint(x: insetX + 42, y: topY)
-        case 1:
-            base = CGPoint(x: size.width - insetX - 42, y: topY)
-        case 2:
-            base = CGPoint(x: insetX + 42, y: bottomY)
-        default:
-            base = CGPoint(x: size.width - insetX - 42, y: bottomY)
-        }
+    private func targetPosition(in proxy: GeometryProxy, cardIndex: Int) -> CGPoint {
+        let base = PlayerCornerLayout.pictogramCenter(
+            for: playerIndex,
+            in: proxy.size,
+            safeAreaInsets: proxy.safeAreaInsets
+        )
+        let offset = cardIndex == 0 ? CGPoint(x: -10, y: -8) : CGPoint(x: 10, y: 8)
         return CGPoint(x: base.x + offset.x, y: base.y + offset.y)
     }
 }
@@ -565,7 +581,7 @@ private struct GameResultOverlay: View {
 
                 VStack(spacing: 10) {
                     ForEach(Array(rankedPlayers.enumerated()), id: \.element.player.id) { index, entry in
-                        ResultRankRow(rank: index + 1, player: entry.player, originalIndex: entry.index)
+                        ResultRankRow(rank: entry.rank, player: entry.player, originalIndex: entry.index)
                             .offset(y: showRanking ? 0 : 18)
                             .opacity(showRanking ? 1 : 0)
                             .animation(.spring(response: 0.44, dampingFraction: 0.84).delay(Double(index) * 0.08), value: showRanking)
@@ -609,13 +625,41 @@ private struct GameResultOverlay: View {
         }
     }
 
-    private var rankedPlayers: [(index: Int, player: Player)] {
-        players.enumerated().map { ($0.offset, $0.element) }.sorted { left, right in
-            if left.player.score == right.player.score {
-                return left.index < right.index
+    private var rankedPlayers: [PlayerResultRank] {
+        PlayerRanking.competitionRanks(for: players)
+    }
+}
+
+struct PlayerResultRank: Hashable {
+    var index: Int
+    var player: Player
+    var rank: Int
+}
+
+enum PlayerRanking {
+    static func competitionRanks(for players: [Player]) -> [PlayerResultRank] {
+        let sortedPlayers = players.enumerated()
+            .map { (index: $0.offset, player: $0.element) }
+            .sorted(by: { left, right in
+                if left.player.score == right.player.score {
+                    return left.index < right.index
+                }
+                return left.player.score > right.player.score
+            })
+
+        var rankedPlayers: [PlayerResultRank] = []
+        var previousScore: Int?
+        var currentRank = 0
+
+        for (position, entry) in sortedPlayers.enumerated() {
+            if previousScore != entry.player.score {
+                currentRank = position + 1
+                previousScore = entry.player.score
             }
-            return left.player.score > right.player.score
+            rankedPlayers.append(PlayerResultRank(index: entry.index, player: entry.player, rank: currentRank))
         }
+
+        return rankedPlayers
     }
 }
 

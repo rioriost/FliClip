@@ -55,6 +55,31 @@ struct OnlinePlayerScore: Codable, Hashable {
     let score: Int
 }
 
+struct OnlineSessionStarted: Codable, Hashable, Identifiable {
+    let id: String
+    let matchID: String
+    let hostGamePlayerID: String
+    let playerCount: Int
+    let startedAt: Date
+}
+
+struct OnlinePlaybackFinished: Codable, Hashable, Identifiable {
+    let id: String
+    let matchID: String
+    let selectionID: String
+    let cardID: String
+    let playerGamePlayerID: String
+    let finishedAt: Date
+}
+
+struct OnlineStateAcknowledgement: Codable, Hashable, Identifiable {
+    let id: String
+    let matchID: String
+    let stateID: String
+    let playerGamePlayerID: String
+    let acknowledgedAt: Date
+}
+
 struct OnlineMatchEnd: Codable, Hashable, Identifiable {
     enum Reason: String, Codable, Hashable {
         case hostLeft
@@ -109,8 +134,11 @@ struct OnlineResyncRequest: Codable, Hashable, Identifiable {
 }
 
 enum OnlineMatchMessage: Codable, Hashable {
+    case sessionStarted(OnlineSessionStarted)
     case setup(OnlineMatchSetupPayload)
     case cardSelected(OnlineCardSelection)
+    case playbackFinished(OnlinePlaybackFinished)
+    case stateAcknowledged(OnlineStateAcknowledgement)
     case turnResolved(OnlineTurnResolution)
     case matchEnded(OnlineMatchEnd)
     case playerDisconnected(OnlinePlayerDisconnection)
@@ -211,11 +239,17 @@ extension OnlineMatchMessage {
         knownHostGamePlayerID: String? = nil
     ) -> Bool {
         switch self {
+        case let .sessionStarted(sessionStarted):
+            return sessionStarted.isValid(activeMatchID: activeMatchID, senderGamePlayerID: senderGamePlayerID, knownHostGamePlayerID: knownHostGamePlayerID)
         case let .setup(setup):
             return setup.isValid(senderGamePlayerID: senderGamePlayerID)
                 && OnlineMatchSecurity.senderIsKnownHost(senderGamePlayerID, knownHostGamePlayerID: knownHostGamePlayerID)
         case let .cardSelected(selection):
             return selection.isValid(activeMatchID: activeMatchID, senderGamePlayerID: senderGamePlayerID)
+        case let .playbackFinished(finished):
+            return finished.isValid(activeMatchID: activeMatchID, senderGamePlayerID: senderGamePlayerID)
+        case let .stateAcknowledged(acknowledgement):
+            return acknowledgement.isValid(activeMatchID: activeMatchID, senderGamePlayerID: senderGamePlayerID)
         case let .turnResolved(resolution):
             return resolution.isValid(activeMatchID: activeMatchID)
                 && OnlineMatchSecurity.senderIsKnownHost(senderGamePlayerID, knownHostGamePlayerID: knownHostGamePlayerID)
@@ -237,17 +271,35 @@ extension OnlineMatchSetupPayload {
     }
 
     func validationFailureReason(senderGamePlayerID: String? = nil, activeMatchID: String? = nil) -> String? {
-        guard schemaVersion == OnlineMatchSecurity.schemaVersion,
-              OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID),
-              OnlineMatchSecurity.isSafeString(hostGamePlayerID),
-              senderGamePlayerID == nil || senderGamePlayerID == hostGamePlayerID,
-              (OnlineMatchSecurity.minPlayers...OnlineMatchSecurity.maxPlayers).contains(players.count),
-              (OnlineMatchSecurity.minSources...OnlineMatchSecurity.maxSources).contains(sources.count),
-              (OnlineMatchSecurity.minCards...OnlineMatchSecurity.maxCards).contains(cards.count),
-              cards.count.isMultiple(of: 2),
-              players.indices.contains(startingPlayerIndex),
-              OnlineMatchSecurity.allowedClipDurations.contains(clipDuration) else {
-            return "basic fields"
+        guard schemaVersion == OnlineMatchSecurity.schemaVersion else {
+            return "schemaVersion=\(schemaVersion)"
+        }
+        guard OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID) else {
+            return "matchID"
+        }
+        guard OnlineMatchSecurity.isSafeString(hostGamePlayerID) else {
+            return "hostGamePlayerID"
+        }
+        guard senderGamePlayerID == nil || senderGamePlayerID == hostGamePlayerID else {
+            return "senderGamePlayerID"
+        }
+        guard (OnlineMatchSecurity.minPlayers...OnlineMatchSecurity.maxPlayers).contains(players.count) else {
+            return "players.count=\(players.count)"
+        }
+        guard (OnlineMatchSecurity.minSources...OnlineMatchSecurity.maxSources).contains(sources.count) else {
+            return "sources.count=\(sources.count)"
+        }
+        guard (OnlineMatchSecurity.minCards...OnlineMatchSecurity.maxCards).contains(cards.count) else {
+            return "cards.count=\(cards.count)"
+        }
+        guard cards.count.isMultiple(of: 2) else {
+            return "cards.oddCount=\(cards.count)"
+        }
+        guard players.indices.contains(startingPlayerIndex) else {
+            return "startingPlayerIndex=\(startingPlayerIndex)"
+        }
+        guard OnlineMatchSecurity.allowedClipDurations.contains(clipDuration) else {
+            return "clipDuration=\(clipDuration)"
         }
 
         guard OnlineMatchSecurity.hasUniqueSafeStrings(players.map(\.gamePlayerID)),
@@ -290,6 +342,38 @@ extension OnlineCardSelection {
         OnlineMatchSecurity.isSafeString(id)
             && OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID)
             && OnlineMatchSecurity.isSafeString(cardID)
+            && OnlineMatchSecurity.isSafeString(playerGamePlayerID)
+            && (senderGamePlayerID == nil || senderGamePlayerID == playerGamePlayerID)
+    }
+}
+
+extension OnlineSessionStarted {
+    func isValid(activeMatchID: String? = nil, senderGamePlayerID: String? = nil, knownHostGamePlayerID: String? = nil) -> Bool {
+        OnlineMatchSecurity.isSafeString(id)
+            && OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID)
+            && OnlineMatchSecurity.isSafeString(hostGamePlayerID)
+            && (OnlineMatchSecurity.minPlayers...OnlineMatchSecurity.maxPlayers).contains(playerCount)
+            && (knownHostGamePlayerID == nil || knownHostGamePlayerID == hostGamePlayerID)
+            && (senderGamePlayerID == nil || senderGamePlayerID == hostGamePlayerID)
+    }
+}
+
+extension OnlinePlaybackFinished {
+    func isValid(activeMatchID: String? = nil, senderGamePlayerID: String? = nil) -> Bool {
+        OnlineMatchSecurity.isSafeString(id)
+            && OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID)
+            && OnlineMatchSecurity.isSafeString(selectionID)
+            && OnlineMatchSecurity.isSafeString(cardID)
+            && OnlineMatchSecurity.isSafeString(playerGamePlayerID)
+            && (senderGamePlayerID == nil || senderGamePlayerID == playerGamePlayerID)
+    }
+}
+
+extension OnlineStateAcknowledgement {
+    func isValid(activeMatchID: String? = nil, senderGamePlayerID: String? = nil) -> Bool {
+        OnlineMatchSecurity.isSafeString(id)
+            && OnlineMatchSecurity.matchesActiveMatch(matchID, activeMatchID: activeMatchID)
+            && OnlineMatchSecurity.isSafeString(stateID)
             && OnlineMatchSecurity.isSafeString(playerGamePlayerID)
             && (senderGamePlayerID == nil || senderGamePlayerID == playerGamePlayerID)
     }
