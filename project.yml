@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    CURRENT_PROJECT_VERSION: "13"
-    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "14"
+    MARKETING_VERSION: "1.0.1"
 targets:
   FliClip:
     type: application
