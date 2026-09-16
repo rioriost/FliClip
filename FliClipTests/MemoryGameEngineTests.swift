@@ -227,6 +227,83 @@ final class MemoryGameEngineTests: XCTestCase {
         XCTAssertTrue(engine.message.contains(AppText.t(ja: "参加者が1人", en: "Only one player")))
     }
 
+    func testDisconnectPreservesOtherPlayersTurnAndSelectionInThreeAndFourPlayerGames() {
+        for count in 3...4 {
+            let players = (0..<count).map {
+                OnlinePlayer(gamePlayerID: "player-\($0)", displayName: "Player \($0)")
+            }
+            for current in 0..<count {
+                for departing in 0..<count where departing != current {
+                    for selectedCount in 0...2 {
+                        let engine = MemoryGameEngine()
+                        engine.startOnline(setup: onlineSetup(players: players, startingPlayerIndex: current))
+                        for cardID in ["card-1", "card-3"].prefix(selectedCount) {
+                            XCTAssertNotNil(engine.selectCard(id: cardID))
+                        }
+                        let selectedIDs = engine.selectedIDs
+                        let nextAfterDeparting = engine.nextConnectedGamePlayerID(after: players[departing].gamePlayerID)
+
+                        engine.markPlayerDisconnected(
+                            gamePlayerID: players[departing].gamePlayerID,
+                            nextPlayerGamePlayerID: nextAfterDeparting
+                        )
+
+                        XCTAssertEqual(engine.currentPlayerIndex, current)
+                        XCTAssertEqual(engine.selectedIDs, selectedIDs)
+                        XCTAssertEqual(engine.players.map(\.score), Array(repeating: 0, count: count))
+                        XCTAssertFalse(engine.players[departing].isConnected)
+                    }
+                }
+            }
+        }
+    }
+
+    func testCurrentPlayerDisconnectCancelsSelectionAndIsIdempotent() {
+        for count in 3...4 {
+            let players = (0..<count).map {
+                OnlinePlayer(gamePlayerID: "player-\($0)", displayName: "Player \($0)")
+            }
+            for current in 0..<count {
+                for selectedCount in 0...2 {
+                    let engine = MemoryGameEngine()
+                    engine.startOnline(setup: onlineSetup(players: players, startingPlayerIndex: current))
+                    for cardID in ["card-1", "card-3"].prefix(selectedCount) {
+                        XCTAssertNotNil(engine.selectCard(id: cardID))
+                    }
+
+                    engine.markPlayerDisconnected(gamePlayerID: players[current].gamePlayerID, nextPlayerGamePlayerID: nil)
+                    let nextIndex = (current + 1) % count
+                    XCTAssertEqual(engine.currentPlayerIndex, nextIndex)
+                    XCTAssertTrue(engine.selectedIDs.isEmpty)
+                    XCTAssertEqual(engine.availableCards.count, engine.cards.count)
+
+                    engine.markPlayerDisconnected(
+                        gamePlayerID: players[current].gamePlayerID,
+                        nextPlayerGamePlayerID: players[(nextIndex + 1) % count].gamePlayerID
+                    )
+                    XCTAssertEqual(engine.currentPlayerIndex, nextIndex)
+                }
+            }
+        }
+    }
+
+    func testDisconnectedSpectatorCannotReceiveCurrentPlayersPairScore() {
+        let engine = MemoryGameEngine()
+        engine.startOnline(setup: onlineSetup(players: [
+            OnlinePlayer(gamePlayerID: "host", displayName: "Host"),
+            OnlinePlayer(gamePlayerID: "guest-b", displayName: "B"),
+            OnlinePlayer(gamePlayerID: "guest-c", displayName: "C")
+        ]))
+        XCTAssertNotNil(engine.selectCard(id: "card-1"))
+        engine.markPlayerDisconnected(
+            gamePlayerID: "guest-b",
+            nextPlayerGamePlayerID: engine.nextConnectedGamePlayerID(after: "guest-b")
+        )
+        XCTAssertNotNil(engine.selectCard(id: "card-2"))
+        XCTAssertEqual(engine.resolveTurnIfReady()?.playerIndex, 0)
+        XCTAssertEqual(engine.players.map(\.score), [1, 0, 0])
+    }
+
     func testNextConnectedGamePlayerIDWrapsAround() {
         let engine = MemoryGameEngine()
         engine.startOnline(

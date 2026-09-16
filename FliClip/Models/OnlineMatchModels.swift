@@ -85,6 +85,8 @@ struct OnlineMatchEnd: Codable, Hashable, Identifiable {
         case hostLeft
         case hostDisconnected
         case notEnoughPlayers
+        case playbackFailed
+        case synchronizationFailed
     }
 
     let id: String

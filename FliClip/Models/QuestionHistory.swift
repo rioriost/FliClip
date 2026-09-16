@@ -32,26 +32,35 @@ enum HistoryVideoSource: Codable, Hashable {
     case youtube(id: String, title: String)
     case photos(localIdentifier: String, title: String)
     case file(urlString: String, title: String)
+    case managedFile(fileName: String, title: String)
 
-    init(source: VideoSource) {
+    init(source: VideoSource, managedDirectory: URL = ManagedVideoLocation.directory) {
         switch source {
         case let .youtube(id, title):
             self = .youtube(id: id, title: title)
         case let .photos(localIdentifier, title):
             self = .photos(localIdentifier: localIdentifier, title: title)
         case let .file(url, title):
-            self = .file(urlString: url.absoluteString, title: title)
+            if let name = ManagedVideoLocation.fileName(for: url, directory: managedDirectory) {
+                self = .managedFile(fileName: name, title: title)
+            } else {
+                self = .file(urlString: url.absoluteString, title: title)
+            }
         }
     }
 
     var title: String {
         switch self {
-        case let .youtube(_, title), let .photos(_, title), let .file(_, title):
+        case let .youtube(_, title), let .photos(_, title), let .file(_, title), let .managedFile(_, title):
             return title
         }
     }
 
     var videoSource: VideoSource {
+        videoSource(in: ManagedVideoLocation.directory)
+    }
+
+    func videoSource(in managedDirectory: URL) -> VideoSource {
         switch self {
         case let .youtube(id, title):
             return .youtube(id: id, title: title)
@@ -59,7 +68,19 @@ enum HistoryVideoSource: Codable, Hashable {
             return .photos(localIdentifier: localIdentifier, title: title)
         case let .file(urlString, title):
             return .file(url: URL(string: urlString) ?? URL(fileURLWithPath: urlString), title: title)
+        case let .managedFile(fileName, title):
+            return .file(url: ManagedVideoLocation.resolve(fileName, directory: managedDirectory), title: title)
         }
+    }
+
+    func migratingManagedReference(in managedDirectory: URL) -> HistoryVideoSource {
+        guard case let .file(urlString, title) = self,
+              let url = URL(string: urlString),
+              let name = ManagedVideoLocation.fileName(for: url, directory: managedDirectory)
+                ?? ManagedVideoLocation.legacyFileName(for: url) else {
+            return self
+        }
+        return .managedFile(fileName: name, title: title)
     }
 
     var thumbnailURL: URL? {
@@ -75,7 +96,7 @@ enum HistoryVideoSource: Codable, Hashable {
             return "https://www.youtube.com/watch?v=\(id)"
         case let .file(urlString, _):
             return urlString
-        case .photos:
+        case .photos, .managedFile:
             return nil
         }
     }
@@ -86,9 +107,18 @@ final class QuestionHistoryStore: ObservableObject {
     @Published private(set) var sessions: [QuestionHistorySession] = []
 
     private let storageKey = "st.rio.fliclip.questionHistorySessions"
-    private let maxSessionCount = 40
+    private let maxSessionCount: Int
+    private let defaults: UserDefaults
+    private let mediaStore: ManagedVideoStore
 
-    init() {
+    init(
+        defaults: UserDefaults = .standard,
+        mediaStore: ManagedVideoStore? = nil,
+        maxSessionCount: Int = 40
+    ) {
+        self.defaults = defaults
+        self.mediaStore = mediaStore ?? .shared
+        self.maxSessionCount = max(1, maxSessionCount)
         load()
     }
 
@@ -102,7 +132,7 @@ final class QuestionHistoryStore: ObservableObject {
         let entries = uniqueSources.map { source in
             QuestionHistoryEntry(
                 id: UUID(),
-                source: HistoryVideoSource(source: source),
+                source: HistoryVideoSource(source: source, managedDirectory: mediaStore.directory),
                 playedAt: now
             )
         }
@@ -113,6 +143,7 @@ final class QuestionHistoryStore: ObservableObject {
             sessions = Array(sessions.prefix(maxSessionCount))
         }
         save()
+        updateMediaReferences()
         return session
     }
 
@@ -139,7 +170,9 @@ final class QuestionHistoryStore: ObservableObject {
 
     func clear() {
         sessions.removeAll()
-        UserDefaults.standard.removeObject(forKey: storageKey)
+        defaults.removeObject(forKey: storageKey)
+        updateMediaReferences()
+        mediaStore.finishRestoringHistory()
     }
 
     func shareText(for session: QuestionHistorySession?) -> String? {
@@ -168,17 +201,43 @@ final class QuestionHistoryStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode([QuestionHistorySession].self, from: data) else {
+        guard let data = defaults.data(forKey: storageKey) else {
+            updateMediaReferences()
+            mediaStore.finishRestoringHistory()
             return
         }
-        sessions = decoded
+        guard let decoded = try? JSONDecoder().decode([QuestionHistorySession].self, from: data) else {
+            return
+        }
+        sessions = decoded.prefix(maxSessionCount).map { session in
+            QuestionHistorySession(
+                id: session.id,
+                playedAt: session.playedAt,
+                entries: session.entries.map { entry in
+                    QuestionHistoryEntry(
+                        id: entry.id,
+                        source: entry.source.migratingManagedReference(in: mediaStore.directory),
+                        playedAt: entry.playedAt
+                    )
+                }
+            )
+        }
+        if sessions != decoded { save() }
+        updateMediaReferences()
+        mediaStore.finishRestoringHistory()
+    }
+
+    private func updateMediaReferences() {
+        mediaStore.setReferences(
+            owner: "history",
+            sources: sessions.flatMap(\.entries).map { $0.source.videoSource(in: mediaStore.directory) }
+        )
     }
 
     private func save() {
         guard let data = try? JSONEncoder().encode(sessions) else {
             return
         }
-        UserDefaults.standard.set(data, forKey: storageKey)
+        defaults.set(data, forKey: storageKey)
     }
 }

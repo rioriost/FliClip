@@ -12,12 +12,21 @@ final class PurchaseManager: ObservableObject {
 
     private var updatesTask: Task<Void, Never>?
     private var isRestoringPurchases = false
+    private let currentEntitlements: () async -> [BattlePassEntitlement]
+    private var entitlementRefreshGeneration = 0
+    private var revokedTransactionIDs: Set<UInt64> = []
 
-    init() {
-        updatesTask = listenForTransactions()
-        Task {
-            await refreshPurchasedProducts()
-            await loadProducts()
+    init(
+        currentEntitlements: (() async -> [BattlePassEntitlement])? = nil,
+        startAutomatically: Bool = true
+    ) {
+        self.currentEntitlements = currentEntitlements ?? Self.storeKitEntitlements
+        if startAutomatically {
+            updatesTask = listenForTransactions()
+            Task { [weak self] in
+                await self?.refreshPurchasedProducts()
+                await self?.loadProducts()
+            }
         }
     }
 
@@ -56,8 +65,10 @@ final class PurchaseManager: ObservableObject {
             switch result {
             case let .success(verification):
                 let transaction = try checkVerified(verification)
-                isEveryoneBattlePassUnlocked = true
-                statusMessage = AppText.t(ja: "みんなで対戦パスを購入しました。", en: "Everyone Battle Pass purchased.")
+                await handleVerifiedTransaction(BattlePassEntitlement(transaction))
+                statusMessage = isEveryoneBattlePassUnlocked
+                    ? AppText.t(ja: "みんなで対戦パスを購入しました。", en: "Everyone Battle Pass purchased.")
+                    : AppText.t(ja: "有効な購入を確認できませんでした。購入を復元してください。", en: "Could not confirm an active purchase. Please restore purchases.")
                 await transaction.finish()
             case .pending:
                 statusMessage = AppText.t(ja: "購入は承認待ちです。", en: "Purchase is pending approval.")
@@ -101,32 +112,59 @@ final class PurchaseManager: ObservableObject {
     }
 
     func refreshPurchasedProducts() async {
-        isEveryoneBattlePassUnlocked = await hasBattlePassEntitlement()
+        entitlementRefreshGeneration += 1
+        let generation = entitlementRefreshGeneration
+        let entitlements = await currentEntitlements()
+        guard generation == entitlementRefreshGeneration else {
+            return
+        }
+        isEveryoneBattlePassUnlocked = entitlements.contains {
+            $0.productID == Self.everyoneBattlePassProductID
+                && $0.isActive
+                && !revokedTransactionIDs.contains($0.transactionID)
+        }
+    }
+
+    func handleVerifiedTransaction(_ entitlement: BattlePassEntitlement) async {
+        guard entitlement.productID == Self.everyoneBattlePassProductID else {
+            return
+        }
+        if entitlement.revocationDate != nil {
+            revokedTransactionIDs.insert(entitlement.transactionID)
+            isEveryoneBattlePassUnlocked = false
+        } else {
+            revokedTransactionIDs.remove(entitlement.transactionID)
+        }
+        await refreshPurchasedProducts()
+        if isRestoringPurchases, isEveryoneBattlePassUnlocked {
+            statusMessage = AppText.t(ja: "購入を復元しました。", en: "Purchase restored.")
+        }
     }
 
     private func waitForBattlePassEntitlement() async -> Bool {
         for _ in 0..<6 {
-            if await hasBattlePassEntitlement() {
-                isEveryoneBattlePassUnlocked = true
+            await refreshPurchasedProducts()
+            if isEveryoneBattlePassUnlocked {
                 return true
             }
-            try? await Task.sleep(for: .milliseconds(350))
+            do {
+                try await Task.sleep(for: .milliseconds(350))
+            } catch {
+                return false
+            }
         }
-        isEveryoneBattlePassUnlocked = false
         return false
     }
 
-    private func hasBattlePassEntitlement() async -> Bool {
-        var unlocked = false
+    private static func storeKitEntitlements() async -> [BattlePassEntitlement] {
+        var entitlements: [BattlePassEntitlement] = []
         for await result in Transaction.currentEntitlements {
-            guard let transaction = try? checkVerified(result) else {
+            guard case let .verified(transaction) = result else {
                 continue
             }
-            if transaction.productID == Self.everyoneBattlePassProductID {
-                unlocked = true
-            }
+            entitlements.append(BattlePassEntitlement(transaction))
         }
-        return unlocked
+        return entitlements
     }
 
     private func listenForTransactions() -> Task<Void, Never> {
@@ -138,14 +176,7 @@ final class PurchaseManager: ObservableObject {
                 guard let transaction = try? self.checkVerified(result) else {
                     continue
                 }
-                if transaction.productID == Self.everyoneBattlePassProductID {
-                    await MainActor.run {
-                        self.isEveryoneBattlePassUnlocked = true
-                        if self.isRestoringPurchases {
-                            self.statusMessage = AppText.t(ja: "購入を復元しました。", en: "Purchase restored.")
-                        }
-                    }
-                }
+                await self.handleVerifiedTransaction(BattlePassEntitlement(transaction))
                 await transaction.finish()
             }
         }
@@ -158,5 +189,41 @@ final class PurchaseManager: ObservableObject {
         case .unverified:
             throw StoreKitError.notAvailableInStorefront
         }
+    }
+}
+
+struct BattlePassEntitlement {
+    let transactionID: UInt64
+    let productID: String
+    let revocationDate: Date?
+    let expirationDate: Date?
+    let isUpgraded: Bool
+
+    init(
+        transactionID: UInt64,
+        productID: String,
+        revocationDate: Date? = nil,
+        expirationDate: Date? = nil,
+        isUpgraded: Bool = false
+    ) {
+        self.transactionID = transactionID
+        self.productID = productID
+        self.revocationDate = revocationDate
+        self.expirationDate = expirationDate
+        self.isUpgraded = isUpgraded
+    }
+
+    fileprivate init(_ transaction: Transaction) {
+        self.init(
+            transactionID: transaction.id,
+            productID: transaction.productID,
+            revocationDate: transaction.revocationDate,
+            expirationDate: transaction.expirationDate,
+            isUpgraded: transaction.isUpgraded
+        )
+    }
+
+    var isActive: Bool {
+        revocationDate == nil && !isUpgraded && (expirationDate.map { $0 > Date() } ?? true)
     }
 }

@@ -38,7 +38,7 @@ struct OnlineBattlePanel: View {
 
             matchmakingControls
 
-            if gameCenter.isDebugModeAvailable && gameCenter.activeMatch == nil && !isSessionActive {
+            if gameCenter.isDebugModeAvailable && !gameCenter.hasActiveMatch && !isSessionActive {
                 Text(AppText.t(ja: "この端末: \(gameCenter.localPlayerDebugSummary)", en: "This device: \(gameCenter.localPlayerDebugSummary)"))
                     .font(.caption2.monospaced())
                     .foregroundStyle(FliClipTheme.ink.opacity(0.58))
@@ -61,21 +61,42 @@ struct OnlineBattlePanel: View {
 
     @ViewBuilder
     private var matchmakingControls: some View {
-        if isSessionActive, gameCenter.isHost {
+        if showsSessionControls {
             HStack(spacing: 8) {
-                Button(action: onStartOnlineGame) {
-                    Label(AppText.t(ja: "対戦開始", en: "Start Game"), systemImage: "play.fill")
+                if gameCenter.isHost {
+                    Button(action: isSessionActive ? onStartOnlineGame : onBeginSession) {
+                        Label(
+                            isSessionActive
+                                ? AppText.t(ja: "対戦開始", en: "Start Game")
+                                : AppText.t(ja: "セッション開始", en: "Start Session"),
+                            systemImage: "play.fill"
+                        )
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.74)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                    }
+                    .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
+                    .disabled(isSessionStartDisabled)
+                } else {
+                    Label(
+                        isSessionActive
+                            ? AppText.t(ja: "参加中", en: "Joined")
+                            : AppText.t(ja: "待機中", en: "Waiting"),
+                        systemImage: "person.2.fill"
+                    )
                         .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.74)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 38)
                 }
-                .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
-                .disabled(isStartOnlineGameDisabled)
 
                 Button(action: onEndSession) {
-                    Label(AppText.t(ja: "対戦終了", en: "End Session"), systemImage: "xmark.circle.fill")
+                    Label(
+                        gameCenter.isHost
+                            ? AppText.t(ja: "対戦終了", en: "End Session")
+                            : AppText.t(ja: "退出", en: "Leave"),
+                        systemImage: "xmark.circle.fill"
+                    )
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.74)
@@ -83,19 +104,8 @@ struct OnlineBattlePanel: View {
                         .frame(height: 38)
                 }
                 .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.softLilac))
-                .disabled(purchaseManager.isLoading)
+                .accessibilityIdentifier("online-session-exit")
             }
-        } else if isSessionActive || gameCenter.activeMatch != nil {
-            Button(action: sessionAction) {
-                Label(sessionTitle, systemImage: sessionIcon)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 38)
-            }
-            .buttonStyle(FliClipFilledButtonStyle(color: FliClipTheme.mintPop))
-            .disabled(isSessionButtonDisabled)
         } else {
             Button(action: onInviteFriends) {
                 Label(AppText.t(ja: "友だちを招待", en: "Invite Friends"), systemImage: "person.badge.plus")
@@ -110,68 +120,34 @@ struct OnlineBattlePanel: View {
         }
     }
 
-    private var sessionTitle: String {
-        if isSessionActive {
-            return gameCenter.isHost ? AppText.t(ja: "対戦終了", en: "End Session") : AppText.t(ja: "参加中", en: "Joined")
-        }
-        if gameCenter.activeMatch != nil {
-            return gameCenter.isHost ? AppText.t(ja: "対戦開始", en: "Start Session") : AppText.t(ja: "待機中", en: "Waiting")
-        }
-        return AppText.t(ja: "友だちを招待", en: "Invite Friends")
-    }
-
-    private var sessionIcon: String {
-        if isSessionActive {
-            return gameCenter.isHost ? "xmark.circle.fill" : "person.2.fill"
-        }
-        if gameCenter.activeMatch != nil {
-            return gameCenter.isHost ? "play.fill" : "hourglass"
-        }
-        return "person.badge.plus"
+    var showsSessionControls: Bool {
+        isSessionActive || gameCenter.hasActiveMatch
     }
 
     private var isMatchmakingDisabled: Bool {
         purchaseManager.isLoading || !purchaseManager.isEveryoneBattlePassUnlocked
     }
 
-    private var isSessionButtonDisabled: Bool {
-        if purchaseManager.isLoading || !purchaseManager.isEveryoneBattlePassUnlocked {
-            return true
-        }
-        if isSessionActive {
-            return !gameCenter.isHost
-        }
-        if gameCenter.activeMatch != nil {
-            return !gameCenter.canStartSession || !canStartOnlineGame
-        }
-        return false
-    }
-
-    private var isStartOnlineGameDisabled: Bool {
-        purchaseManager.isLoading || !purchaseManager.isEveryoneBattlePassUnlocked || !canStartOnlineGame
-    }
-
-    private func sessionAction() {
-        if isSessionActive {
-            onEndSession()
-        } else if gameCenter.activeMatch != nil {
-            onBeginSession()
-        }
+    var isSessionStartDisabled: Bool {
+        purchaseManager.isLoading
+            || !purchaseManager.isEveryoneBattlePassUnlocked
+            || !canStartOnlineGame
+            || !gameCenter.canStartSession
     }
 
     private var guidanceText: String? {
-        if !purchaseManager.isEveryoneBattlePassUnlocked {
-            return AppText.t(ja: "ホストがパスを購入すると友だちを招待できます。", en: "The host can invite friends after buying the pass.")
-        }
         if isSessionActive {
             return gameCenter.isHost
                 ? AppText.t(ja: "動画ソースを設定して対戦開始できます。終了する場合は対戦終了を押してください。", en: "Set video sources and start the next game. Use End Session when finished.")
                 : AppText.t(ja: "ホストが次のゲームを開始するまで待っています。", en: "Waiting for the host to start the next game.")
         }
-        if gameCenter.activeMatch != nil {
+        if gameCenter.hasActiveMatch {
             return gameCenter.isHost
                 ? AppText.t(ja: "動画ソースを設定して、友だちが揃ったら対戦開始してください。", en: "Set video sources, then start when everyone has joined.")
                 : AppText.t(ja: "ホストが対戦開始するまで待っています。", en: "Waiting for the host to start the session.")
+        }
+        if !purchaseManager.isEveryoneBattlePassUnlocked {
+            return AppText.t(ja: "ホストがパスを購入すると友だちを招待できます。", en: "The host can invite friends after buying the pass.")
         }
         return AppText.t(ja: "Game Centerの招待画面から友だちや近くのプレイヤーを選べます。", en: "Use the Game Center invite screen to pick friends or nearby players.")
     }
@@ -275,6 +251,10 @@ struct OnlinePassSheet: View {
 
             Button {
                 Task {
+                    guard purchaseManager.everyoneBattlePassProduct != nil else {
+                        await purchaseManager.loadProducts()
+                        return
+                    }
                     await purchaseManager.purchaseEveryoneBattlePass()
                     if purchaseManager.isEveryoneBattlePassUnlocked {
                         dismiss()
@@ -317,13 +297,20 @@ struct OnlinePassSheet: View {
     }
 
     private var purchaseButtonTitle: String {
-        if purchaseManager.isEveryoneBattlePassUnlocked {
+        Self.purchaseTitle(
+            isUnlocked: purchaseManager.isEveryoneBattlePassUnlocked,
+            displayPrice: purchaseManager.everyoneBattlePassProduct?.displayPrice
+        )
+    }
+
+    static func purchaseTitle(isUnlocked: Bool, displayPrice: String?) -> String {
+        if isUnlocked {
             return AppText.t(ja: "購入済み", en: "Purchased")
         }
-        if let product = purchaseManager.everyoneBattlePassProduct {
-            return AppText.t(ja: "\(product.displayPrice)で購入", en: "Buy for \(product.displayPrice)")
+        if let displayPrice {
+            return AppText.t(ja: "\(displayPrice)で購入", en: "Buy for \(displayPrice)")
         }
-        return AppText.t(ja: "¥480で購入", en: "Buy for ¥480")
+        return AppText.t(ja: "商品情報を再取得", en: "Retry product info")
     }
 }
 

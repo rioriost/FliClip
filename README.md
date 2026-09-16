@@ -31,6 +31,16 @@ To run the release gate tests:
 Scripts/release-gate-tests.sh
 ```
 
+The gate runs the suite in Japanese and English. Set `FLICLIP_TEST_DESTINATION` to use a different simulator destination.
+
+## Architecture
+
+`MemoryGameEngine` owns cards, turns, and scores. `GameSessionCoordinator` owns game/playback lifecycle and consumes Game Center events independently of SwiftUI rendering, through `OnlineGameTransport`. `ContentView` presents this state and forwards user actions.
+
+Online sessions keep the connection after a completed game for rematches. Leaving an unfinished game disconnects the participant; the host leaving ends the session. Playback errors and synchronization timeouts end the affected game explicitly instead of treating a failed video as successfully played.
+
+The design review and remediation plan are in `docs/DesignCodeReview_2026-09-16.md`.
+
 ## App Store Distribution
 
 Archive the `FliClip` scheme in Xcode, or use `xcodebuild archive` with a valid Apple distribution signing setup. App Store Connect configuration is required for Game Center and the non-consumable in-app purchase.

@@ -11,22 +11,34 @@
 		14A8D1FB45EBC186552E9230 /* VideoSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6538777E2AEA7E1F13068CF /* VideoSource.swift */; };
 		19BC236E92BEA39A072927E2 /* VideoSourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7451FCC3AFC2915D510A76 /* VideoSourceTests.swift */; };
 		1AD0550904202A171CCD15E2 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 81ED7EFBD5D25D99E6B14256 /* InfoPlist.strings */; };
+		2F588862489FA8C4152D863E /* GameSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44D84BC0FEED69B648DEDC7B /* GameSessionCoordinator.swift */; };
+		3D2B796EDD7B4E47B6532878 /* VideoImportState.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEA840DA8EE8EA752DDB0874 /* VideoImportState.swift */; };
 		3D6A62ADED76A311D4202D9D /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC5556DEAB29F6D0E0504689 /* ContentView.swift */; };
+		44E150FAA1C7E0C505B69377 /* GameCenterMatchConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A02B4B3BC1DFD6E6C3CC902 /* GameCenterMatchConnection.swift */; };
+		4F6DA155A4CAFDC9A5C39EBB /* ManagedVideoStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94925169E9170C065577EAE0 /* ManagedVideoStore.swift */; };
 		52395EC74036511556BA5748 /* OnlineMatchCoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = C251E1E2FE5FB8B0D7738098 /* OnlineMatchCoding.swift */; };
 		57C173F27D853BCC4313C250 /* MemoryGameEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A797723CF62EAD73AEFC9A57 /* MemoryGameEngine.swift */; };
 		5D0DB73E4272B3DA4F9B728C /* FliClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7DB955997713675BE2CE69 /* FliClipApp.swift */; };
+		600E31EAEE3F1FBF00C2F7CE /* ManagedVideoStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64E923D888E10107CB541B91 /* ManagedVideoStoreTests.swift */; };
+		60656C8EBCD69E1B394E496F /* GameCenterLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665AC518BCF095E84F2D0709 /* GameCenterLifecycleTests.swift */; };
 		65B15CC76167AC63FF951DBB /* PlayerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8056AA57823608FA8391AACD /* PlayerViews.swift */; };
+		682561331B1D33C70DF4A4FC /* GameSessionCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F615FDF8127ED042BD9E3F25 /* GameSessionCoordinatorTests.swift */; };
 		6E3781DAC13F1CC35DF99B4F /* AppText.swift in Sources */ = {isa = PBXBuildFile; fileRef = C986A488D984EB1B7B475AA7 /* AppText.swift */; };
 		6FF36DAB300E9757AF32653C /* QuestionHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A44DFD637B88F6F4D3CE3D /* QuestionHistory.swift */; };
 		74C34549D626DCF37871CE03 /* FliClip.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 6D8A8AD8BFFA3A1FB15E065C /* FliClip.storekit */; };
 		81477725EFB045E2FA6E358C /* YouTubeCatalogFetcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE6B77021F7B5F594C65967 /* YouTubeCatalogFetcherTests.swift */; };
 		88575948B42F6580155D0F88 /* QuestionHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DC490AD68464E5ABEB9128 /* QuestionHistoryTests.swift */; };
 		8D26D551087490BA0C5D8E27 /* FliClipChimePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A76B59412419ACD0ED673144 /* FliClipChimePlayer.swift */; };
+		925CA5B8955E369589C7BA73 /* PurchaseManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A4B6B9A7ED2AB9E7FDEC3A3 /* PurchaseManagerTests.swift */; };
 		992FA99D857AEC914FA5A0B7 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = AE3CAC76831179ED13FD5DB6 /* PrivacyInfo.xcprivacy */; };
 		A627095ACD597001C1F4CB1D /* OnlineMatchModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F32B6EB6AC21A2C235752B /* OnlineMatchModelsTests.swift */; };
 		AA59A326117B5DC36DC3BD2C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2CA01DCD15C5FF7C05C3592 /* Assets.xcassets */; };
 		B4BE41EC88C02F59A82DBEC5 /* GameBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48CB8B3DDB77F64A2F62FCDC /* GameBoardView.swift */; };
+		B7986405AC3363A9A7A71C57 /* OnlineGameTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63CA931296EA8AB46B63463F /* OnlineGameTransport.swift */; };
+		BBB2CCEF650BA86BD068B888 /* MediaTestEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75907C7EC6DAB6DD8358ACD5 /* MediaTestEnvironment.swift */; };
 		BCB6ABA588E3DB8B8BD06B71 /* OnlineMatchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC65A2CCA82CF64CCDD7F5DF /* OnlineMatchModels.swift */; };
+		C079823F4F775D4319F58F90 /* PlaybackLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 918094B62F1686C712B6AD55 /* PlaybackLifecycleTests.swift */; };
+		C85323947A1DD526330D8C1A /* VideoPlaybackController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C78D50BF40BE0E59C407B033 /* VideoPlaybackController.swift */; };
 		CE2F33D8693E0EFF22D3E260 /* GameCenterService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77D2391375C1AECEE68D9B20 /* GameCenterService.swift */; };
 		D39159005153AD5F30B79056 /* OnlinePassViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A134143AF367B5F2216ACDEA /* OnlinePassViews.swift */; };
 		D68B3ADBECD2E60BFE0C7EA9 /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5AF250A4BC2AA6B22D995AA /* PurchaseManager.swift */; };
@@ -47,18 +59,27 @@
 
 /* Begin PBXFileReference section */
 		269558B715E0409AFE548E4C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		2A02B4B3BC1DFD6E6C3CC902 /* GameCenterMatchConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterMatchConnection.swift; sourceTree = "<group>"; };
 		2FD46BC6A698BE1B405AC994 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		3BC08177A79ABCB02FF0565C /* FliClipTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = FliClipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3C7DB955997713675BE2CE69 /* FliClipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FliClipApp.swift; sourceTree = "<group>"; };
+		44D84BC0FEED69B648DEDC7B /* GameSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSessionCoordinator.swift; sourceTree = "<group>"; };
 		48CB8B3DDB77F64A2F62FCDC /* GameBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameBoardView.swift; sourceTree = "<group>"; };
+		4A4B6B9A7ED2AB9E7FDEC3A3 /* PurchaseManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManagerTests.swift; sourceTree = "<group>"; };
 		617DCDB28108C10E6B59A58B /* OnlineMatchSecurityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchSecurityTests.swift; sourceTree = "<group>"; };
+		63CA931296EA8AB46B63463F /* OnlineGameTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineGameTransport.swift; sourceTree = "<group>"; };
+		64E923D888E10107CB541B91 /* ManagedVideoStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagedVideoStoreTests.swift; sourceTree = "<group>"; };
+		665AC518BCF095E84F2D0709 /* GameCenterLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterLifecycleTests.swift; sourceTree = "<group>"; };
 		6D8A8AD8BFFA3A1FB15E065C /* FliClip.storekit */ = {isa = PBXFileReference; path = FliClip.storekit; sourceTree = "<group>"; };
 		70F32B6EB6AC21A2C235752B /* OnlineMatchModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchModelsTests.swift; sourceTree = "<group>"; };
 		7577FF275E5C57B300CA510D /* FliClip.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = FliClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		75907C7EC6DAB6DD8358ACD5 /* MediaTestEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaTestEnvironment.swift; sourceTree = "<group>"; };
 		77D2391375C1AECEE68D9B20 /* GameCenterService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameCenterService.swift; sourceTree = "<group>"; };
 		7E2EF99C147D7F4BA99C164A /* VideoLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLibraryTests.swift; sourceTree = "<group>"; };
 		8056AA57823608FA8391AACD /* PlayerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerViews.swift; sourceTree = "<group>"; };
 		90DC490AD68464E5ABEB9128 /* QuestionHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionHistoryTests.swift; sourceTree = "<group>"; };
+		918094B62F1686C712B6AD55 /* PlaybackLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackLifecycleTests.swift; sourceTree = "<group>"; };
+		94925169E9170C065577EAE0 /* ManagedVideoStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagedVideoStore.swift; sourceTree = "<group>"; };
 		9643DD50587A9B5D3A597DAB /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A134143AF367B5F2216ACDEA /* OnlinePassViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlinePassViews.swift; sourceTree = "<group>"; };
 		A2CA01DCD15C5FF7C05C3592 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -70,11 +91,14 @@
 		AE3CAC76831179ED13FD5DB6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C04DE6A5E6246A989567A0E5 /* FliClip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FliClip.entitlements; sourceTree = "<group>"; };
 		C251E1E2FE5FB8B0D7738098 /* OnlineMatchCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnlineMatchCoding.swift; sourceTree = "<group>"; };
+		C78D50BF40BE0E59C407B033 /* VideoPlaybackController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlaybackController.swift; sourceTree = "<group>"; };
 		C986A488D984EB1B7B475AA7 /* AppText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppText.swift; sourceTree = "<group>"; };
 		CCE6B77021F7B5F594C65967 /* YouTubeCatalogFetcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeCatalogFetcherTests.swift; sourceTree = "<group>"; };
+		CEA840DA8EE8EA752DDB0874 /* VideoImportState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoImportState.swift; sourceTree = "<group>"; };
 		D3051AA6C2204EB1BC521F4C /* MemoryGameEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryGameEngineTests.swift; sourceTree = "<group>"; };
 		E6538777E2AEA7E1F13068CF /* VideoSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSource.swift; sourceTree = "<group>"; };
 		F3A44DFD637B88F6F4D3CE3D /* QuestionHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuestionHistory.swift; sourceTree = "<group>"; };
+		F615FDF8127ED042BD9E3F25 /* GameSessionCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameSessionCoordinatorTests.swift; sourceTree = "<group>"; };
 		F79030C549F1BDF288CC8D2B /* VideoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoLibrary.swift; sourceTree = "<group>"; };
 		FC5556DEAB29F6D0E0504689 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -141,7 +165,9 @@
 		BBBBE43EF4C434B5CF782C05 /* Game */ = {
 			isa = PBXGroup;
 			children = (
+				44D84BC0FEED69B648DEDC7B /* GameSessionCoordinator.swift */,
 				A797723CF62EAD73AEFC9A57 /* MemoryGameEngine.swift */,
+				63CA931296EA8AB46B63463F /* OnlineGameTransport.swift */,
 			);
 			path = Game;
 			sourceTree = "<group>";
@@ -149,9 +175,12 @@
 		CE9F9F3AD88BAF37C8085341 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				2A02B4B3BC1DFD6E6C3CC902 /* GameCenterMatchConnection.swift */,
 				77D2391375C1AECEE68D9B20 /* GameCenterService.swift */,
+				94925169E9170C065577EAE0 /* ManagedVideoStore.swift */,
 				A5AF250A4BC2AA6B22D995AA /* PurchaseManager.swift */,
 				F79030C549F1BDF288CC8D2B /* VideoLibrary.swift */,
+				C78D50BF40BE0E59C407B033 /* VideoPlaybackController.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -159,9 +188,15 @@
 		DE79A9B6EF7C56026F6DEC99 /* FliClipTests */ = {
 			isa = PBXGroup;
 			children = (
+				665AC518BCF095E84F2D0709 /* GameCenterLifecycleTests.swift */,
+				F615FDF8127ED042BD9E3F25 /* GameSessionCoordinatorTests.swift */,
+				64E923D888E10107CB541B91 /* ManagedVideoStoreTests.swift */,
+				75907C7EC6DAB6DD8358ACD5 /* MediaTestEnvironment.swift */,
 				D3051AA6C2204EB1BC521F4C /* MemoryGameEngineTests.swift */,
 				70F32B6EB6AC21A2C235752B /* OnlineMatchModelsTests.swift */,
 				617DCDB28108C10E6B59A58B /* OnlineMatchSecurityTests.swift */,
+				918094B62F1686C712B6AD55 /* PlaybackLifecycleTests.swift */,
+				4A4B6B9A7ED2AB9E7FDEC3A3 /* PurchaseManagerTests.swift */,
 				90DC490AD68464E5ABEB9128 /* QuestionHistoryTests.swift */,
 				7E2EF99C147D7F4BA99C164A /* VideoLibraryTests.swift */,
 				AC7451FCC3AFC2915D510A76 /* VideoSourceTests.swift */,
@@ -176,6 +211,7 @@
 				C251E1E2FE5FB8B0D7738098 /* OnlineMatchCoding.swift */,
 				AC65A2CCA82CF64CCDD7F5DF /* OnlineMatchModels.swift */,
 				F3A44DFD637B88F6F4D3CE3D /* QuestionHistory.swift */,
+				CEA840DA8EE8EA752DDB0874 /* VideoImportState.swift */,
 				E6538777E2AEA7E1F13068CF /* VideoSource.swift */,
 			);
 			path = Models;
@@ -245,7 +281,7 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					338EC820CCB85B7FD1252991 = {
-						SystemCapabilities = "[\"com.apple.GameCenter\": [\"enabled\": 1], \"com.apple.InAppPurchase\": [\"enabled\": 1]]";
+						SystemCapabilities = "[\"com.apple.InAppPurchase\": [\"enabled\": 1], \"com.apple.GameCenter\": [\"enabled\": 1]]";
 					};
 				};
 			};
@@ -289,9 +325,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				60656C8EBCD69E1B394E496F /* GameCenterLifecycleTests.swift in Sources */,
+				682561331B1D33C70DF4A4FC /* GameSessionCoordinatorTests.swift in Sources */,
+				600E31EAEE3F1FBF00C2F7CE /* ManagedVideoStoreTests.swift in Sources */,
+				BBB2CCEF650BA86BD068B888 /* MediaTestEnvironment.swift in Sources */,
 				FB5A34FCA647D176C3EABDD0 /* MemoryGameEngineTests.swift in Sources */,
 				A627095ACD597001C1F4CB1D /* OnlineMatchModelsTests.swift in Sources */,
 				04126303CBC2EA05430FBE55 /* OnlineMatchSecurityTests.swift in Sources */,
+				C079823F4F775D4319F58F90 /* PlaybackLifecycleTests.swift in Sources */,
+				925CA5B8955E369589C7BA73 /* PurchaseManagerTests.swift in Sources */,
 				88575948B42F6580155D0F88 /* QuestionHistoryTests.swift in Sources */,
 				DDBFF1F11264CFAF153097C6 /* VideoLibraryTests.swift in Sources */,
 				19BC236E92BEA39A072927E2 /* VideoSourceTests.swift in Sources */,
@@ -308,15 +350,21 @@
 				5D0DB73E4272B3DA4F9B728C /* FliClipApp.swift in Sources */,
 				8D26D551087490BA0C5D8E27 /* FliClipChimePlayer.swift in Sources */,
 				B4BE41EC88C02F59A82DBEC5 /* GameBoardView.swift in Sources */,
+				44E150FAA1C7E0C505B69377 /* GameCenterMatchConnection.swift in Sources */,
 				CE2F33D8693E0EFF22D3E260 /* GameCenterService.swift in Sources */,
+				2F588862489FA8C4152D863E /* GameSessionCoordinator.swift in Sources */,
+				4F6DA155A4CAFDC9A5C39EBB /* ManagedVideoStore.swift in Sources */,
 				57C173F27D853BCC4313C250 /* MemoryGameEngine.swift in Sources */,
+				B7986405AC3363A9A7A71C57 /* OnlineGameTransport.swift in Sources */,
 				52395EC74036511556BA5748 /* OnlineMatchCoding.swift in Sources */,
 				BCB6ABA588E3DB8B8BD06B71 /* OnlineMatchModels.swift in Sources */,
 				D39159005153AD5F30B79056 /* OnlinePassViews.swift in Sources */,
 				65B15CC76167AC63FF951DBB /* PlayerViews.swift in Sources */,
 				D68B3ADBECD2E60BFE0C7EA9 /* PurchaseManager.swift in Sources */,
 				6FF36DAB300E9757AF32653C /* QuestionHistory.swift in Sources */,
+				3D2B796EDD7B4E47B6532878 /* VideoImportState.swift in Sources */,
 				EFF39B1FA562DC0BD2BFC10B /* VideoLibrary.swift in Sources */,
+				C85323947A1DD526330D8C1A /* VideoPlaybackController.swift in Sources */,
 				14A8D1FB45EBC186552E9230 /* VideoSource.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -378,7 +426,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -391,7 +439,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -493,7 +541,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -512,7 +560,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0.1;
+				MARKETING_VERSION = 1.0.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

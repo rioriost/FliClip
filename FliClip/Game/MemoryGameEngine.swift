@@ -130,6 +130,7 @@ final class MemoryGameEngine: ObservableObject {
             cpuMemoryRate = cpuStrength.memoryRate
             isGameComplete = false
             message = AppText.t(ja: "最低2本の動画ソースが必要です。", en: "At least two video sources are required.")
+            currentPlayerIndex = 0
             configurePlayers(humanPlayerCount: humanPlayerCount, includeCPU: includeCPU)
             return
         }
@@ -252,19 +253,22 @@ final class MemoryGameEngine: ObservableObject {
     }
 
     func markPlayerDisconnected(gamePlayerID: String, nextPlayerGamePlayerID: String?) {
-        guard let disconnectedIndex = players.firstIndex(where: { $0.gamePlayerID == gamePlayerID }) else {
+        guard let disconnectedIndex = players.firstIndex(where: { $0.gamePlayerID == gamePlayerID }),
+              players[disconnectedIndex].isConnected else {
             return
         }
 
         players[disconnectedIndex].isConnected = false
         if disconnectedIndex == currentPlayerIndex {
             cancelSelectedCards()
-        }
-        if let nextPlayerGamePlayerID,
-           let nextIndex = players.firstIndex(where: { $0.gamePlayerID == nextPlayerGamePlayerID }) {
-            currentPlayerIndex = nextIndex
-        } else if disconnectedIndex == currentPlayerIndex {
-            advanceToNextConnectedPlayer()
+            if let nextPlayerGamePlayerID,
+               let nextIndex = players.firstIndex(where: {
+                   $0.gamePlayerID == nextPlayerGamePlayerID && $0.isConnected
+               }) {
+                currentPlayerIndex = nextIndex
+            } else {
+                advanceToNextConnectedPlayer()
+            }
         }
 
         if connectedOnlinePlayerCount < 2, players.contains(where: { $0.gamePlayerID != nil }) {
@@ -438,7 +442,7 @@ final class MemoryGameEngine: ObservableObject {
         }
     }
 
-    private func cancelSelectedCards() {
+    func cancelSelectedCards() {
         for cardID in selectedCardIDs {
             guard let index = cards.firstIndex(where: { $0.id == cardID }) else {
                 continue

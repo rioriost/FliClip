@@ -1,6 +1,8 @@
 # App Store Connect Submission Notes
 
-Last updated: 2026-07-11
+Last updated: 2026-09-16
+
+Source release: 1.0.2 (build 15). A GitHub source release does not submit a binary to App Store Connect.
 
 This document collects text and checklist items that should be used when submitting FliClip to TestFlight or App Review.
 
@@ -119,6 +121,17 @@ This non-consumable unlocks the ability to host Game Center friend-match session
 - Verify history playback, history clearing, and online history sharing.
 - Verify host exit ends the online session.
 - Verify participant exit advances or ends the session as expected.
+- Verify a non-current participant leaving does not change the current turn or transfer a selected pair.
+- Verify 3- and 4-player sessions progress after simultaneous playback completions and state acknowledgements.
+- Verify the last unfinished participant disconnecting releases the remaining players' playback wait.
+- Verify guests and waiting hosts can leave from the lobby, without purchasing.
+- Verify completed games return to the lobby for a rematch without disconnecting.
+- Verify old invitations or connection callbacks cannot replace the current match state.
+- Verify a refunded or revoked pass loses hosting access while the app is running.
+- Verify an unreadable video produces an error rather than consuming a successful playback, and a synchronization timeout ends the game explicitly.
+- Verify leaving during CPU thinking or immediately starting another game never opens an old video's player.
+- Verify reselecting Photos/YouTube sources during an import keeps the latest selection.
+- Verify local history works after restoring to a new data container and unused imported videos are removed.
 
 ## Repository Files To Keep Current
 

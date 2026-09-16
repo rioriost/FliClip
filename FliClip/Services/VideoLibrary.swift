@@ -8,126 +8,229 @@ import UniformTypeIdentifiers
 final class VideoLibrary: ObservableObject {
     @Published private(set) var sources: [VideoSource] = []
     @Published var youtubeInput = ""
-    @Published private(set) var isImportingYouTube = false
-    @Published private(set) var youtubeImportStatus: String?
-    @Published private(set) var localImportStatus: String?
+    @Published private(set) var youtubeState: VideoImportState = .idle
+    @Published private(set) var localState: VideoImportState = .idle
 
-    private let youTubeFetcher = YouTubeCatalogFetcher()
+    var isImportingYouTube: Bool { youtubeState == .loading }
+    var youtubeImportStatus: String? { localizedStatus(youtubeState, isYouTube: true) }
+    var localImportStatus: String? { localizedStatus(localState, isYouTube: false) }
+
+    private let mediaStore: ManagedVideoStore
+    private let loadYouTube: @MainActor (String) async throws -> [YouTubeCatalogEntry]
+    private let selectionOwner = "selection:\(UUID().uuidString)"
+    private var generation = UUID()
+    private var importTask: Task<Void, Never>?
+
+    init(
+        mediaStore: ManagedVideoStore? = nil,
+        loadYouTube: @escaping @MainActor (String) async throws -> [YouTubeCatalogEntry] = {
+            try await YouTubeCatalogFetcher().videoEntries(from: $0)
+        }
+    ) {
+        self.mediaStore = mediaStore ?? .shared
+        self.loadYouTube = loadYouTube
+    }
+
+    func invalidateImports(clearSelection: Bool = false) {
+        let previousGeneration = generation
+        generation = UUID()
+        importTask?.cancel()
+        importTask = nil
+        mediaStore.endImport(previousGeneration)
+        youtubeState = .idle
+        localState = .idle
+        if clearSelection {
+            setSources([])
+        }
+    }
 
     func addYouTubeEntries(targetPairCount: Int) async {
         let input = youtubeInput.trimmedForFliClip
-        guard !input.isEmpty, !isImportingYouTube else {
-            return
-        }
+        guard !input.isEmpty else { return }
 
-        isImportingYouTube = true
-        youtubeImportStatus = AppText.t(ja: "YouTubeリストを取得中...", en: "Loading YouTube sources...")
-
-        defer {
-            isImportingYouTube = false
-        }
-
-        do {
-            let shouldReplaceSources = youTubeFetcher.shouldReplaceSources(for: input)
-            let entries = try await youTubeFetcher.videoEntries(from: input)
-            let selectedEntries = Array(entries.shuffled().prefix(max(1, targetPairCount)))
-            if shouldReplaceSources, !entries.isEmpty {
-                sources.removeAll()
+        await performImport { token in
+            self.youtubeState = .loading
+            do {
+                let fetcher = YouTubeCatalogFetcher()
+                try fetcher.validateInput(input)
+                let entries = try await self.loadYouTube(input)
+                guard self.isCurrent(token) else { return }
+                guard !entries.isEmpty else {
+                    self.youtubeState = .empty
+                    return
+                }
+                let replaces = fetcher.shouldReplaceSources(for: input)
+                    || self.sources.contains { if case .youtube = $0 { return false }; return true }
+                var updatedSources = replaces ? [] : self.sources
+                var addedCount = 0
+                for entry in entries.shuffled().prefix(max(1, targetPairCount))
+                    where !updatedSources.contains(where: { $0.id == "youtube:\(entry.id)" }) {
+                    updatedSources.append(.youtube(id: entry.id, title: entry.title))
+                    addedCount += 1
+                }
+                self.setSources(updatedSources)
+                self.youtubeState = .completed(total: entries.count, selected: addedCount, replaced: replaces)
+                if self.youtubeInput.trimmedForFliClip == input {
+                    self.youtubeInput = ""
+                }
+            } catch {
+                guard self.isCurrent(token) else { return }
+                let code = (error as? URLError)?.code
+                self.youtubeState = [.unsupportedURL, .badURL, .dataLengthExceedsMaximum].contains(code)
+                    ? .invalidInput : .failed
             }
-            localImportStatus = nil
-            var addedCount = 0
-
-            for entry in selectedEntries where !sources.contains(where: { $0.id == "youtube:\(entry.id)" }) {
-                sources.append(.youtube(id: entry.id, title: entry.title))
-                addedCount += 1
-            }
-
-            if entries.isEmpty {
-                youtubeImportStatus = AppText.t(ja: "動画IDとタイトルを取得できませんでした。", en: "No video IDs and titles found.")
-            } else {
-                youtubeImportStatus = shouldReplaceSources
-                    ? AppText.t(ja: "\(entries.count)件から\(addedCount)件を設定しました。", en: "Set \(addedCount) of \(entries.count) videos.")
-                    : AppText.t(ja: "\(entries.count)件から\(addedCount)件を追加しました。", en: "Added \(addedCount) of \(entries.count) videos.")
-                youtubeInput = ""
-            }
-        } catch {
-            youtubeImportStatus = AppText.t(ja: "YouTubeリストを取得できませんでした。", en: "Could not load YouTube sources.")
         }
     }
 
     func addPhotoItems(_ items: [PhotosPickerItem], requiredCount: Int) async {
-        guard validateLocalSelectionCount(items.count, requiredCount: requiredCount) else {
-            sources = []
-            return
-        }
-
-        localImportStatus = AppText.t(ja: "写真ライブラリから動画を読み込み中...", en: "Loading videos from Photos...")
-
-        var newSources: [VideoSource] = []
-        for (index, item) in items.enumerated() {
-            guard let pickedVideo = try? await item.loadTransferable(type: PickedPhotoVideo.self),
-                  let importedURL = try? copyPickedVideoToLibrary(pickedVideo.temporaryURL, index: index) else {
-                continue
-            }
-            let title = AppText.t(ja: "写真動画 \(newSources.count + 1)", en: "Photos Video \(newSources.count + 1)")
-            let source = VideoSource.file(url: importedURL, title: title)
-            if !newSources.contains(where: { $0.id == source.id }) {
-                newSources.append(source)
+        let requests = items.map { item in
+            PhotoVideoImportRequest {
+                guard let video = try await item.loadTransferable(type: PickedPhotoVideo.self) else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                return video
             }
         }
+        await addPhotoRequests(requests, requiredCount: requiredCount)
+    }
 
-        guard validateLocalSelectionCount(newSources.count, requiredCount: requiredCount) else {
-            sources = []
-            return
+    func addPhotoRequests(_ requests: [PhotoVideoImportRequest], requiredCount: Int) async {
+        await performImport { token in
+            guard requiredCount > 0, requests.count == requiredCount else {
+                self.localState = .invalidCount(required: requiredCount, actual: requests.count)
+                return
+            }
+            self.localState = .loading
+            defer { self.mediaStore.endImport(token) }
+            do {
+                var importedSources: [VideoSource] = []
+                for request in requests {
+                    try Task.checkCancellation()
+                    let pickedVideo = try await request.load()
+                    defer { pickedVideo.removeTemporaryFile() }
+                    guard self.isCurrent(token) else { return }
+                    let url = try self.mediaStore.importVideo(from: pickedVideo.temporaryURL, transaction: token)
+                    let number = importedSources.count + 1
+                    importedSources.append(.file(
+                        url: url,
+                        title: AppText.t(ja: "写真動画 \(number)", en: "Photos Video \(number)")
+                    ))
+                }
+                guard self.isCurrent(token) else { return }
+                self.setSources(importedSources)
+                self.localState = .completed(total: requiredCount, selected: requiredCount, replaced: true)
+            } catch {
+                guard self.isCurrent(token) else { return }
+                self.localState = .failed
+            }
         }
-
-        sources = newSources
-        youtubeImportStatus = nil
-        localImportStatus = AppText.t(ja: "\(requiredCount)本の動画を設定しました。", en: "Set \(requiredCount) videos.")
     }
 
-    private func validateLocalSelectionCount(_ count: Int, requiredCount: Int) -> Bool {
-        guard count == requiredCount else {
-            localImportStatus = AppText.t(
-                ja: "\(requiredCount)本の動画を選択してください。現在は\(count)本です。",
-                en: "Select \(requiredCount) videos. Current selection: \(count)."
-            )
-            return false
+    private func performImport(_ operation: @escaping @MainActor (UUID) async -> Void) async {
+        invalidateImports()
+        let token = generation
+        let task = Task { @MainActor in
+            defer {
+                if self.generation == token {
+                    self.importTask = nil
+                    if self.youtubeState == .loading { self.youtubeState = .idle }
+                    if self.localState == .loading { self.localState = .idle }
+                }
+            }
+            guard !Task.isCancelled else { return }
+            await operation(token)
         }
-        return true
+        importTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
-    private func copyPickedVideoToLibrary(_ sourceURL: URL, index: Int) throws -> URL {
-        let directory = try localVideoDirectory()
-        let fileExtension = sourceURL.pathExtension.isEmpty ? "mov" : sourceURL.pathExtension
-        let destinationURL = directory.appendingPathComponent("photos-\(Date().timeIntervalSince1970)-\(index)-\(UUID().uuidString).\(fileExtension)")
-        try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
-        return destinationURL
+    private func isCurrent(_ token: UUID) -> Bool {
+        generation == token && !Task.isCancelled
     }
 
-    private func localVideoDirectory() throws -> URL {
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("ImportedVideos", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
+    private func setSources(_ sources: [VideoSource]) {
+        mediaStore.setReferences(owner: selectionOwner, sources: sources)
+        self.sources = sources
+    }
+
+    private func localizedStatus(_ state: VideoImportState, isYouTube: Bool) -> String? {
+        guard let ja = state.message(isYouTube: isYouTube, japanese: true),
+              let en = state.message(isYouTube: isYouTube, japanese: false) else { return nil }
+        return AppText.t(ja: ja, en: en)
+    }
+
+    deinit {
+        importTask?.cancel()
+        let store = mediaStore
+        let owner = selectionOwner
+        Task { @MainActor in store.clearReferences(owner: owner) }
     }
 }
 
-private struct PickedPhotoVideo: Transferable {
-    let temporaryURL: URL
+struct PhotoVideoImportRequest {
+    let load: @MainActor () async throws -> PickedPhotoVideo
+}
+
+struct PickedPhotoVideo: Transferable, Sendable {
+    private let file: TransferredVideoFile
+    var temporaryURL: URL { file.url }
+
+    init(temporaryURL: URL) {
+        file = TransferredVideoFile(url: temporaryURL)
+    }
+
+    func removeTemporaryFile() {
+        file.remove()
+    }
 
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(contentType: .movie) { video in
             SentTransferredFile(video.temporaryURL)
         } importing: { received in
             let fileExtension = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
-            let copyURL = FileManager.default.temporaryDirectory
+            let directory = PhotoTransferStorage.directory
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let copyURL = directory
                 .appendingPathComponent("fliclip-picked-\(UUID().uuidString).\(fileExtension)")
+            let video = PickedPhotoVideo(temporaryURL: copyURL)
             try FileManager.default.copyItem(at: received.file, to: copyURL)
-            return PickedPhotoVideo(temporaryURL: copyURL)
+            return video
         }
     }
+}
+
+private enum PhotoTransferStorage {
+    static let directory: URL = {
+        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("FliClipTransfers", isDirectory: true)
+        // Initialization runs once, before this process can create a transfer in this directory.
+        let abandoned = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil
+        )) ?? []
+        for file in abandoned where file.lastPathComponent.hasPrefix("fliclip-picked-") {
+            try? FileManager.default.removeItem(at: file)
+        }
+        return directory
+    }()
+}
+
+private final class TransferredVideoFile: @unchecked Sendable {
+    let url: URL
+    private let lock = NSLock()
+
+    init(url: URL) { self.url = url }
+
+    func remove() {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    deinit { remove() }
 }
 
 struct YouTubeCatalogEntry: Hashable {
@@ -147,6 +250,17 @@ struct YouTubeCatalogFetcher {
     private static let maxTitleCharacters = 160
     private static let maxContinuationPages = 10
     private static let maxCatalogEntries = 500
+    private let loadData: (URLRequest) async throws -> (Data, URLResponse)
+
+    init(loadData: @escaping (URLRequest) async throws -> (Data, URLResponse) = {
+        try await URLSession.shared.data(for: $0)
+    }) {
+        self.loadData = loadData
+    }
+
+    func validateInput(_ input: String) throws {
+        _ = try sanitizedInputLines(from: input)
+    }
 
     func shouldReplaceSources(for input: String) -> Bool {
         guard let lines = try? sanitizedInputLines(from: input) else {
@@ -160,13 +274,14 @@ struct YouTubeCatalogFetcher {
 
         var entries: [YouTubeCatalogEntry] = []
         for line in lines {
+            try Task.checkCancellation()
             if !isListInput(line), let directID = extractDirectVideoID(from: line) {
                 let url = titleLookupURL(for: line, videoID: directID)
-                if let url,
-                   url.host(percentEncoded: false)?.lowercased().contains("youtu") == true,
-                   let html = try? await fetchHTML(from: url),
-                   let title = extractStandaloneTitle(fromHTML: html) {
-                    entries.append(YouTubeCatalogEntry(id: directID, title: title))
+                if let url {
+                    let html = try await fetchHTML(from: url)
+                    if let title = extractStandaloneTitle(fromHTML: html) {
+                        entries.append(YouTubeCatalogEntry(id: directID, title: title))
+                    }
                 }
                 continue
             }
@@ -175,18 +290,33 @@ struct YouTubeCatalogFetcher {
                 continue
             }
 
-            let html = try await fetchHTML(from: url)
-            entries.append(contentsOf: extractVideoEntries(fromHTML: html, sourceURL: url))
+            let catalogURL = normalizedCatalogURL(url)
+            let html = try await fetchHTML(from: catalogURL)
+            entries.append(contentsOf: extractVideoEntries(fromHTML: html, sourceURL: catalogURL))
             if isListInput(line) {
                 entries.append(contentsOf: try await fetchContinuationVideoEntries(
                     fromHTML: html,
-                    sourceURL: url,
+                    sourceURL: catalogURL,
                     existingEntries: entries
                 ))
             }
         }
 
-        return uniqueVideoEntries(entries)
+        return Array(uniqueVideoEntries(entries).prefix(Self.maxCatalogEntries))
+    }
+
+    func normalizedCatalogURL(_ url: URL) -> URL {
+        if let list = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "list" })?.value, !list.isEmpty {
+            var components = URLComponents(string: "https://www.youtube.com/playlist")!
+            components.queryItems = [URLQueryItem(name: "list", value: list)]
+            return components.url!
+        }
+        if isListInput(url.absoluteString),
+           !url.pathComponents.contains(where: { ["videos", "shorts", "streams", "playlist"].contains($0) }) {
+            return url.appendingPathComponent("videos")
+        }
+        return url
     }
 
     func isListInput(_ rawValue: String) -> Bool {
@@ -226,7 +356,7 @@ struct YouTubeCatalogFetcher {
         request.setValue("Mozilla/5.0 FliClip/0.1", forHTTPHeaderField: "User-Agent")
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await loadData(request)
         if let httpResponse = response as? HTTPURLResponse,
            !(200..<300).contains(httpResponse.statusCode) {
             throw URLError(.badServerResponse)
@@ -247,12 +377,14 @@ struct YouTubeCatalogFetcher {
         var entries = existingEntries
         var additionalEntries: [YouTubeCatalogEntry] = []
         var seenTokens: Set<String> = []
-        var pendingTokens = extractContinuationTokens(fromHTML: html)
+        var pendingTokens = extractContinuationTokens(fromHTML: html, sourceURL: sourceURL)
+        let targetID = catalogTargetID(fromHTML: html, sourceURL: sourceURL)
         var fetchedPageCount = 0
 
         while !pendingTokens.isEmpty,
               fetchedPageCount < Self.maxContinuationPages,
               entries.count < Self.maxCatalogEntries {
+            try Task.checkCancellation()
             let token = pendingTokens.removeFirst()
             guard seenTokens.insert(token).inserted else {
                 continue
@@ -265,7 +397,7 @@ struct YouTubeCatalogFetcher {
             )
             fetchedPageCount += 1
 
-            let pageEntries = extractVideoEntries(fromJSONData: data)
+            let pageEntries = extractVideoEntries(fromJSONData: data, targetID: targetID)
             for entry in pageEntries where !entries.contains(where: { $0.id == entry.id }) {
                 entries.append(entry)
                 additionalEntries.append(entry)
@@ -274,7 +406,7 @@ struct YouTubeCatalogFetcher {
                 }
             }
 
-            for nextToken in extractContinuationTokens(fromJSONData: data) where !seenTokens.contains(nextToken) {
+            for nextToken in extractContinuationTokens(fromJSONData: data, targetID: targetID) where !seenTokens.contains(nextToken) {
                 pendingTokens.append(nextToken)
             }
         }
@@ -312,7 +444,7 @@ struct YouTubeCatalogFetcher {
         request.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
         request.setValue(sourceURL.absoluteString, forHTTPHeaderField: "Referer")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await loadData(request)
         if let httpResponse = response as? HTTPURLResponse,
            !(200..<300).contains(httpResponse.statusCode) {
             throw URLError(.badServerResponse)
@@ -458,6 +590,14 @@ struct YouTubeCatalogFetcher {
     }
 
     func extractVideoEntries(fromHTML html: String, sourceURL: URL) -> [YouTubeCatalogEntry] {
+        if isListInput(sourceURL.absoluteString) {
+            guard let data = extractInitialData(fromHTML: html),
+                  let json = try? JSONSerialization.jsonObject(with: data),
+                  let root = catalogRoot(from: json, sourceURL: sourceURL) else {
+                return []
+            }
+            return videoEntries(in: catalogElements(from: root))
+        }
         let titleMap = extractTitleMap(fromHTML: html)
         return extractVideoIDs(fromHTML: html, sourceURL: sourceURL).compactMap { id in
             guard let title = titleMap[id] ?? extractTitle(for: id, fromHTML: html) else {
@@ -467,15 +607,18 @@ struct YouTubeCatalogFetcher {
         }
     }
 
-    func extractVideoEntries(fromJSONData data: Data) -> [YouTubeCatalogEntry] {
+    func extractVideoEntries(fromJSONData data: Data, targetID: String? = nil) -> [YouTubeCatalogEntry] {
         guard let json = try? JSONSerialization.jsonObject(with: data) else {
             return []
         }
+        return videoEntries(in: continuationElements(from: json, targetID: targetID))
+    }
 
+    private func videoEntries(in elements: [Any]) -> [YouTubeCatalogEntry] {
         var titlesByID: [String: String] = [:]
         var ids: [String] = []
-        collectVideoTitles(from: json, into: &titlesByID)
-        collectVideoIDs(from: json, into: &ids)
+        collectVideoTitles(from: elements, into: &titlesByID)
+        collectVideoIDs(from: elements, into: &ids)
 
         return uniqueVideoIDs(ids).compactMap { id in
             guard let title = titlesByID[id] else {
@@ -485,19 +628,110 @@ struct YouTubeCatalogFetcher {
         }
     }
 
-    func extractContinuationTokens(fromHTML html: String) -> [String] {
+    func extractContinuationTokens(fromHTML html: String, sourceURL: URL? = nil) -> [String] {
         guard let initialData = extractInitialData(fromHTML: html),
               let json = try? JSONSerialization.jsonObject(with: initialData) else {
             return []
         }
-        return extractContinuationTokens(fromJSONObject: json)
+        let root: Any
+        if let sourceURL {
+            guard let selectedRoot = catalogRoot(from: json, sourceURL: sourceURL) else { return [] }
+            root = selectedRoot
+        } else {
+            root = json
+        }
+        return extractContinuationTokens(fromJSONObject: catalogElements(from: root))
     }
 
-    func extractContinuationTokens(fromJSONData data: Data) -> [String] {
+    func extractContinuationTokens(fromJSONData data: Data, targetID: String? = nil) -> [String] {
         guard let json = try? JSONSerialization.jsonObject(with: data) else {
             return []
         }
-        return extractContinuationTokens(fromJSONObject: json)
+        return extractContinuationTokens(fromJSONObject: continuationElements(from: json, targetID: targetID))
+    }
+
+    private func catalogRoot(from json: Any, sourceURL: URL) -> Any? {
+        guard let dictionary = json as? [String: Any],
+              let contents = dictionary["contents"] as? [String: Any] else { return nil }
+        let isPlaylist = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false)?
+            .queryItems?.contains(where: { $0.name == "list" }) == true
+            || sourceURL.pathComponents.contains("playlist")
+        if isPlaylist,
+           let watch = contents["twoColumnWatchNextResults"] as? [String: Any],
+           let playlist = watch["playlist"] as? [String: Any] {
+            return playlist["playlist"]
+        }
+        guard let browse = contents["twoColumnBrowseResultsRenderer"] as? [String: Any],
+              let tabs = browse["tabs"] as? [[String: Any]] else { return nil }
+        let renderers = tabs.compactMap { $0["tabRenderer"] as? [String: Any] }
+        guard let tab = renderers.first(where: { $0["selected"] as? Bool == true })
+            ?? (renderers.count == 1 ? renderers.first : nil),
+              let content = tab["content"] else { return nil }
+        if isPlaylist {
+            return findCatalogRenderer("playlistVideoListRenderer", in: content)
+        }
+        return content
+    }
+
+    private func findCatalogRenderer(_ key: String, in value: Any) -> Any? {
+        if let array = value as? [Any] {
+            return array.lazy.compactMap { findCatalogRenderer(key, in: $0) }.first
+        }
+        guard let dictionary = value as? [String: Any] else { return nil }
+        if let renderer = dictionary[key] { return renderer }
+        for container in ["contents", "content", "sectionListRenderer", "itemSectionRenderer"] {
+            if let child = dictionary[container],
+               let renderer = findCatalogRenderer(key, in: child) { return renderer }
+        }
+        return nil
+    }
+
+    private func catalogElements(from value: Any) -> [Any] {
+        if let array = value as? [Any] { return array.flatMap { catalogElements(from: $0) } }
+        guard let dictionary = value as? [String: Any] else { return [] }
+        for key in [
+            "playlistVideoRenderer", "playlistPanelVideoRenderer", "videoRenderer",
+            "gridVideoRenderer", "reelItemRenderer", "shortsLockupViewModel", "continuationItemRenderer"
+        ] {
+            if let renderer = dictionary[key] { return [renderer] }
+        }
+        return [
+            "contents", "items", "content", "continuationItems", "richGridRenderer", "gridRenderer",
+            "sectionListRenderer", "itemSectionRenderer", "richItemRenderer"
+        ].flatMap { key in
+            dictionary[key].map { catalogElements(from: $0) } ?? []
+        }
+    }
+
+    private func continuationElements(from json: Any, targetID: String?) -> [Any] {
+        guard let dictionary = json as? [String: Any] else { return [] }
+        var commands: [[String: Any]] = []
+        for key in ["onResponseReceivedActions", "onResponseReceivedEndpoints", "onResponseReceivedCommands"] {
+            for action in dictionary[key] as? [[String: Any]] ?? [] {
+                for command in ["appendContinuationItemsAction", "reloadContinuationItemsCommand"] {
+                    if let body = action[command] as? [String: Any] {
+                        commands.append(body)
+                    }
+                }
+            }
+        }
+        if targetID == nil, commands.count > 1 {
+            let targets = commands.compactMap { $0["targetId"] as? String }
+            guard targets.count == commands.count, Set(targets).count == 1 else { return [] }
+        }
+        return commands.flatMap { body -> [Any] in
+            guard let items = body["continuationItems"] else { return [] }
+            if let targetID, body["targetId"] as? String != targetID { return [] }
+            return catalogElements(from: items)
+        }
+    }
+
+    private func catalogTargetID(fromHTML html: String, sourceURL: URL) -> String? {
+        guard let data = extractInitialData(fromHTML: html),
+              let json = try? JSONSerialization.jsonObject(with: data),
+              let root = catalogRoot(from: json, sourceURL: sourceURL) as? [String: Any] else { return nil }
+        return root["targetId"] as? String
+            ?? (root["richGridRenderer"] as? [String: Any])?["targetId"] as? String
     }
 
     private func extractContinuationTokens(fromJSONObject json: Any) -> [String] {
@@ -718,6 +952,9 @@ struct YouTubeCatalogFetcher {
         }
 
         if let dictionary = value as? [String: Any] {
+            if let text = dictionary["content"] as? String {
+                return cleanTitle(text)
+            }
             if let text = dictionary["simpleText"] as? String {
                 return cleanTitle(text)
             }

@@ -9,18 +9,40 @@ struct PlaybackRequest: Identifiable {
     let source: VideoSource
     var isHistoryPlayback = false
     var onlineSelection: OnlineCardSelection?
+    private let mediaLease: ManagedVideoLease
+
+    @MainActor
+    init(
+        source: VideoSource,
+        isHistoryPlayback: Bool = false,
+        onlineSelection: OnlineCardSelection? = nil,
+        mediaStore: ManagedVideoStore? = nil
+    ) {
+        self.source = source
+        self.isHistoryPlayback = isHistoryPlayback
+        self.onlineSelection = onlineSelection
+        mediaLease = (mediaStore ?? .shared).retain(sources: [source])
+    }
 }
 
 struct FullScreenPlaybackView: View {
     var request: PlaybackRequest
     var onClose: (PlaybackRequest.ID) -> Void
     var onPlaybackStarted: (PlaybackRequest.ID) -> Void
+    var onPlaybackFailed: (PlaybackRequest.ID, String) -> Void = { _, _ in }
+    @State private var playbackError: String?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            player
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
+            Group {
+                if let playbackError {
+                    PlaybackErrorView(message: playbackError)
+                } else {
+                    player.id(request.id)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
 
             Button {
                 onClose(request.id)
@@ -47,20 +69,32 @@ struct FullScreenPlaybackView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .ignoresSafeArea()
+        .onChange(of: request.id) { _ in playbackError = nil }
     }
 
     @ViewBuilder
     private var player: some View {
         switch request.source {
         case let .youtube(id, _):
-            YouTubePlayerView(videoID: id, allowsControls: request.isHistoryPlayback) {
-                onPlaybackStarted(request.id)
-            }
+            YouTubePlayerView(
+                videoID: id,
+                allowsControls: request.isHistoryPlayback,
+                onPlaybackStarted: { onPlaybackStarted(request.id) },
+                onPlaybackFailed: playbackFailed
+            )
         case .photos, .file:
-            LocalVideoPlayerView(source: request.source) {
-                onPlaybackStarted(request.id)
-            }
+            LocalVideoPlayerView(
+                source: request.source,
+                onPlaybackStarted: { onPlaybackStarted(request.id) },
+                onPlaybackFailed: playbackFailed
+            )
         }
+    }
+
+    private func playbackFailed(_ message: String) {
+        guard playbackError == nil else { return }
+        playbackError = message
+        onPlaybackFailed(request.id, message)
     }
 }
 
@@ -68,9 +102,10 @@ struct YouTubePlayerView: UIViewRepresentable {
     let videoID: String
     var allowsControls = false
     var onPlaybackStarted: () -> Void = {}
+    var onPlaybackFailed: (String) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onPlaybackStarted: onPlaybackStarted)
+        Coordinator()
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -87,15 +122,33 @@ struct YouTubePlayerView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .black
         webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        webView.navigationDelegate = context.coordinator
+        context.coordinator.configure(
+            videoID: videoID,
+            allowsControls: allowsControls,
+            onStarted: onPlaybackStarted,
+            onFailed: onPlaybackFailed
+        )
         webView.loadHTMLString(html, baseURL: URL(string: YouTubePlayerView.embedOrigin))
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        if context.coordinator.configure(
+            videoID: videoID,
+            allowsControls: allowsControls,
+            onStarted: onPlaybackStarted,
+            onFailed: onPlaybackFailed
+        ) {
+            uiView.loadHTMLString(html, baseURL: URL(string: Self.embedOrigin))
+        }
+    }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.stop()
         uiView.evaluateJavaScript("if (window.player && window.player.stopVideo) { window.player.stopVideo(); }")
         uiView.stopLoading()
+        uiView.navigationDelegate = nil
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "fliClipPlayback")
     }
 
@@ -123,7 +176,6 @@ struct YouTubePlayerView: UIViewRepresentable {
         </head>
         <body>
           <div id="player" data-video-id="\(escapedID)"></div>
-          <script src="https://www.youtube.com/iframe_api"></script>
           <script>
             var player;
             var didNotifyPlaybackStarted = false;
@@ -132,7 +184,15 @@ struct YouTubePlayerView: UIViewRepresentable {
               if (didNotifyPlaybackStarted) { return; }
               didNotifyPlaybackStarted = true;
               if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fliClipPlayback) {
-                window.webkit.messageHandlers.fliClipPlayback.postMessage('started');
+                window.webkit.messageHandlers.fliClipPlayback.postMessage({event: 'started', videoID: '\(escapedJSID)'});
+              }
+            }
+
+            function notifyPlaybackFailed(message) {
+              if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fliClipPlayback) {
+                window.webkit.messageHandlers.fliClipPlayback.postMessage({
+                  event: 'failed', videoID: '\(escapedJSID)', message: message
+                });
               }
             }
 
@@ -174,11 +234,18 @@ struct YouTubePlayerView: UIViewRepresentable {
                     if (event.data === YT.PlayerState.PLAYING) {
                       notifyPlaybackStarted();
                     }
+                  },
+                  onError: function(event) {
+                    notifyPlaybackFailed('YouTube error ' + event.data);
+                  },
+                  onAutoplayBlocked: function() {
+                    notifyPlaybackFailed('YouTube autoplay was blocked.');
                   }
                 }
               });
             }
           </script>
+          <script src="https://www.youtube.com/iframe_api" onerror="notifyPlaybackFailed('Could not load the YouTube player.');"></script>
         </body>
         </html>
         """
@@ -198,26 +265,93 @@ struct YouTubePlayerView: UIViewRepresentable {
         value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "<", with: "\\u003C")
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
             .replacingOccurrences(of: "\n", with: "")
             .replacingOccurrences(of: "\r", with: "")
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
-        private let onPlaybackStarted: () -> Void
-        private var didNotifyPlaybackStarted = false
+    @MainActor
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        private var onStarted: () -> Void = {}
+        private var onFailed: (String) -> Void = { _ in }
+        private var lifecycle = PlaybackLifecycle()
+        private var timeoutTask: Task<Void, Never>?
+        private var videoID: String?
+        private var allowsControls = false
 
-        init(onPlaybackStarted: @escaping () -> Void) {
-            self.onPlaybackStarted = onPlaybackStarted
+        @discardableResult
+        func configure(
+            videoID: String,
+            allowsControls: Bool,
+            onStarted: @escaping () -> Void,
+            onFailed: @escaping (String) -> Void
+        ) -> Bool {
+            self.onStarted = onStarted
+            self.onFailed = onFailed
+            guard self.videoID != videoID || self.allowsControls != allowsControls else { return false }
+            stop()
+            self.videoID = videoID
+            self.allowsControls = allowsControls
+            lifecycle = PlaybackLifecycle()
+            timeoutTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                self?.receive(.failed(AppText.t(
+                    ja: "YouTube動画の読み込みがタイムアウトしました。",
+                    en: "The YouTube video took too long to start."
+                )))
+            }
+            return true
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.name == "fliClipPlayback",
-                  !didNotifyPlaybackStarted else {
-                return
+                  message.frameInfo.isMainFrame,
+                  let body = message.body as? [String: Any],
+                  body["videoID"] as? String == videoID else { return }
+            if body["event"] as? String == "started" {
+                receive(.playing)
+            } else if body["event"] as? String == "failed" {
+                receive(.failed(AppText.t(
+                    ja: "YouTube動画を再生できませんでした。",
+                    en: "Could not play the YouTube video."
+                ) + "\n" + String((body["message"] as? String ?? "").prefix(200))))
             }
-            didNotifyPlaybackStarted = true
-            DispatchQueue.main.async {
-                self.onPlaybackStarted()
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            navigationFailed(error)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            navigationFailed(error)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            receive(.failed(AppText.t(ja: "YouTubeプレーヤーが終了しました。", en: "The YouTube player stopped unexpectedly.")))
+        }
+
+        func stop() {
+            timeoutTask?.cancel()
+            timeoutTask = nil
+            _ = lifecycle.receive(.stopped)
+        }
+
+        private func navigationFailed(_ error: Error) {
+            guard (error as? URLError)?.code != .cancelled else { return }
+            receive(.failed(error.localizedDescription))
+        }
+
+        private func receive(_ event: PlaybackLifecycle.Event) {
+            guard let signal = lifecycle.receive(event) else { return }
+            timeoutTask?.cancel()
+            timeoutTask = nil
+            switch signal {
+            case .started:
+                onStarted()
+            case let .failed(message):
+                onFailed(message)
             }
         }
     }
@@ -225,96 +359,53 @@ struct YouTubePlayerView: UIViewRepresentable {
 
 struct LocalVideoPlayerView: View {
     let source: VideoSource
-    var onPlaybackStarted: () -> Void = {}
+    @StateObject private var controller: LocalVideoPlaybackController
 
-    @State private var player: AVPlayer?
-    @State private var errorMessage: String?
-    @State private var scopedURL: URL?
-    @State private var didNotifyPlaybackStarted = false
+    init(
+        source: VideoSource,
+        onPlaybackStarted: @escaping () -> Void = {},
+        onPlaybackFailed: @escaping (String) -> Void = { _ in }
+    ) {
+        self.source = source
+        _controller = StateObject(wrappedValue: LocalVideoPlaybackController(
+            onStarted: onPlaybackStarted,
+            onFailed: onPlaybackFailed
+        ))
+    }
 
     var body: some View {
         Group {
-            if let player {
+            if let errorMessage = controller.errorMessage {
+                PlaybackErrorView(message: errorMessage)
+            } else if let player = controller.player {
                 PlayerLayerView(player: player)
-                    .onAppear {
-                        player.seek(to: .zero)
-                        player.play()
-                        notifyPlaybackStarted()
-                    }
-                    .onDisappear {
-                        player.pause()
-                        if let scopedURL {
-                            scopedURL.stopAccessingSecurityScopedResource()
-                        }
-                    }
-            } else if let errorMessage {
-                VStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 34, weight: .semibold))
-                    Text(AppText.t(ja: "再生できません", en: "Cannot Play"))
-                        .font(.headline)
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .multilineTextAlignment(.center)
-                }
-                .foregroundStyle(.white)
-                .padding()
             } else {
                 ProgressView()
                     .tint(.white)
             }
         }
-        .task {
-            await loadPlayer()
+        .task(id: source.id) {
+            await controller.load(source)
         }
+        .onDisappear { controller.stop() }
     }
+}
 
-    @MainActor
-    private func loadPlayer() async {
-        guard player == nil else {
-            return
+private struct PlaybackErrorView: View {
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 34, weight: .semibold))
+            Text(AppText.t(ja: "再生できません", en: "Cannot Play"))
+                .font(.headline)
+            Text(message)
+                .font(.footnote)
+                .multilineTextAlignment(.center)
         }
-
-        switch source {
-        case let .file(url, _):
-            if url.startAccessingSecurityScopedResource() {
-                scopedURL = url
-            }
-            player = AVPlayer(url: url)
-        case let .photos(localIdentifier, _):
-            guard let asset = await requestAsset(localIdentifier: localIdentifier) else {
-                errorMessage = AppText.t(ja: "写真ライブラリから動画を取得できませんでした。", en: "Could not load the video from Photos.")
-                return
-            }
-            player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-        case .youtube:
-            break
-        }
-    }
-
-    private func notifyPlaybackStarted() {
-        guard !didNotifyPlaybackStarted else {
-            return
-        }
-        didNotifyPlaybackStarted = true
-        onPlaybackStarted()
-    }
-
-    private func requestAsset(localIdentifier: String) async -> AVAsset? {
-        await withCheckedContinuation { continuation in
-            let fetchResult = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
-            guard let phAsset = fetchResult.firstObject else {
-                continuation.resume(returning: nil)
-                return
-            }
-
-            let options = PHVideoRequestOptions()
-            options.deliveryMode = .automatic
-            options.isNetworkAccessAllowed = true
-            PHImageManager.default().requestAVAsset(forVideo: phAsset, options: options) { asset, _, _ in
-                continuation.resume(returning: asset)
-            }
-        }
+        .foregroundStyle(.white)
+        .padding()
     }
 }
 

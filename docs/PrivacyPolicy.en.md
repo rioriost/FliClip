@@ -1,6 +1,6 @@
 # FliClip Privacy Policy
 
-Effective date: July 11, 2026
+Effective date: September 16, 2026
 
 FliClip is an iOS memory game that lets players use YouTube videos or local videos from the Photos library as card content.
 
@@ -62,7 +62,9 @@ FliClip allows users to enter arbitrary YouTube URLs. The videos available throu
 
 ## Data Retention
 
-Local game history and selected local videos remain on the device until they are cleared by the user or the app is deleted. Local settings remain until changed, reset, or the app is deleted. Game Center and StoreKit data are managed by Apple.
+Question history keeps up to 40 recent games and can be cleared from the home screen. Copies of Photos videos are retained while referenced by the current selection, an active game or playback, or question history. Unreferenced imported copies are removed; temporary copies and copies created by failed or superseded imports are also cleaned up. Clearing history does not remove a copy that is still selected or in use. This cleanup never deletes the original video from the Photos library.
+
+Managed video references are stored independently of the app container's absolute path so restored history can find restored files. Deleting the app removes its local history and imported copies. Local settings remain until changed, reset, or the app is deleted. Game Center and StoreKit data are managed by Apple.
 
 ## Security
 
